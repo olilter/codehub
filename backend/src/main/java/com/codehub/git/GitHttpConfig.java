@@ -1,0 +1,145 @@
+package com.codehub.git;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.codehub.config.CodeHubProperties;
+import com.codehub.entity.Repo;
+import com.codehub.entity.User;
+import com.codehub.mapper.RepoMapper;
+import com.codehub.mapper.UserMapper;
+import com.codehub.security.PermissionService;
+import com.codehub.security.RepoRole;
+import com.codehub.service.AuthService;
+import jakarta.servlet.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.http.server.GitServlet;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.RepositoryBuilder;
+import org.eclipse.jgit.transport.ReceivePack;
+import org.eclipse.jgit.transport.resolver.ReceivePackFactory;
+import org.eclipse.jgit.transport.resolver.RepositoryResolver;
+import org.eclipse.jgit.transport.resolver.ServiceNotAuthorizedException;
+import org.eclipse.jgit.transport.resolver.ServiceNotEnabledException;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.web.servlet.ServletRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
+/**
+ * Git Smart HTTP 协议接入：
+ * 克隆/推送地址 http://host:8080/git/{owner}/{repo}.git
+ * Basic认证复用平台账号；读操作要求GUEST及以上（公开仓库任意登录用户），
+ * 推送(receive-pack)要求DEVELOPER及以上，权限在协议层与Web接口层同源。
+ */
+@Configuration
+@RequiredArgsConstructor
+public class GitHttpConfig {
+    private final CodeHubProperties props;
+    private final AuthService authService;
+    private final UserMapper userMapper;
+    private final RepoMapper repoMapper;
+    private final PermissionService permissionService;
+
+    static final String ATTR_USER = "codehub.git.user";
+    static final String ATTR_REPO = "codehub.git.repo";
+
+    @Bean
+    public FilterRegistrationBean<Filter> gitBasicAuthFilter() {
+        FilterRegistrationBean<Filter> bean = new FilterRegistrationBean<>();
+        bean.setFilter(new Filter() {
+            @Override
+            public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+                    throws IOException, ServletException {
+                HttpServletRequest req = (HttpServletRequest) request;
+                HttpServletResponse res = (HttpServletResponse) response;
+                String header = req.getHeader("Authorization");
+                User user = null;
+                if (header != null && header.startsWith("Basic ")) {
+                    try {
+                        String decoded = new String(Base64.getDecoder().decode(header.substring(6)),
+                                StandardCharsets.UTF_8);
+                        int idx = decoded.indexOf(':');
+                        if (idx > 0) {
+                            user = authService.authenticate(decoded.substring(0, idx), decoded.substring(idx + 1));
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+                if (user == null) {
+                    res.setHeader("WWW-Authenticate", "Basic realm=\"CodeHub Git\"");
+                    res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Git操作需要登录（使用平台账号密码）");
+                    return;
+                }
+                req.setAttribute(ATTR_USER, user);
+                chain.doFilter(request, response);
+            }
+        });
+        bean.addUrlPatterns("/git/*");
+        bean.setOrder(1);
+        return bean;
+    }
+
+    @Bean
+    public ServletRegistrationBean<GitServlet> gitServlet() {
+        GitServlet servlet = new GitServlet();
+
+        servlet.setRepositoryResolver(new RepositoryResolver<HttpServletRequest>() {
+            @Override
+            public Repository open(HttpServletRequest req, String name)
+                    throws ServiceNotAuthorizedException, ServiceNotEnabledException {
+                // name 形如 owner/repo.git
+                String path = name.endsWith(".git") ? name.substring(0, name.length() - 4) : name;
+                String[] parts = path.split("/");
+                if (parts.length != 2) {
+                    throw new ServiceNotEnabledException("仓库地址格式: /git/{owner}/{repo}.git");
+                }
+                User owner = userMapper.selectOne(Wrappers.<User>lambdaQuery().eq(User::getUsername, parts[0]));
+                Repo repo = owner == null ? null : repoMapper.selectOne(Wrappers.<Repo>lambdaQuery()
+                        .eq(Repo::getOwnerId, owner.getId()).eq(Repo::getName, parts[1]));
+                User current = (User) req.getAttribute(ATTR_USER);
+                if (repo == null) {
+                    throw new ServiceNotEnabledException("仓库不存在");
+                }
+                RepoRole role = permissionService.resolveRole(current.getId(), repo);
+                if (role == null) {
+                    throw new ServiceNotAuthorizedException("无权访问该仓库");
+                }
+                req.setAttribute(ATTR_REPO, repo);
+                try {
+                    return new RepositoryBuilder()
+                            .setGitDir(new File(props.getRepoRoot(), repo.getDiskPath()))
+                            .setMustExist(true).build();
+                } catch (IOException e) {
+                    throw new ServiceNotEnabledException("仓库打开失败");
+                }
+            }
+        });
+
+        servlet.setReceivePackFactory(new ReceivePackFactory<HttpServletRequest>() {
+            @Override
+            public ReceivePack create(HttpServletRequest req, Repository db)
+                    throws ServiceNotAuthorizedException, ServiceNotEnabledException {
+                User current = (User) req.getAttribute(ATTR_USER);
+                Repo repo = (Repo) req.getAttribute(ATTR_REPO);
+                RepoRole role = permissionService.resolveRole(current.getId(), repo);
+                if (role == null || !role.covers(RepoRole.DEVELOPER)) {
+                    throw new ServiceNotAuthorizedException("推送需要 DEVELOPER 及以上角色");
+                }
+                ReceivePack rp = new ReceivePack(db);
+                rp.setRefLogIdent(new org.eclipse.jgit.lib.PersonIdent(
+                        current.getNickname(), current.getUsername() + "@codehub.local"));
+                return rp;
+            }
+        });
+
+        ServletRegistrationBean<GitServlet> bean = new ServletRegistrationBean<>(servlet, "/git/*");
+        bean.setLoadOnStartup(1);
+        return bean;
+    }
+}

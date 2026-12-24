@@ -1,0 +1,109 @@
+package com.codehub.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.codehub.entity.*;
+import com.codehub.mapper.*;
+import com.codehub.security.PermissionService;
+import com.codehub.security.RepoRole;
+import com.codehub.security.UserContext;
+import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.*;
+
+/** 统计看板：仓库活跃度、提交趋势与评审情况 */
+@Service
+@RequiredArgsConstructor
+public class StatsService {
+    private final RepoMapper repoMapper;
+    private final RepoMemberMapper memberMapper;
+    private final PullRequestMapper prMapper;
+    private final IssueMapper issueMapper;
+    private final OperationLogMapper logMapper;
+    private final PermissionService permissionService;
+    private final GitBrowseService browseService;
+
+    public Map<String, Object> repoStats(Long repoId) {
+        Repo repo = permissionService.check(repoId, RepoRole.GUEST);
+        Map<String, Object> m = new HashMap<>();
+
+        // 近30天提交趋势（默认分支）
+        Map<LocalDate, Integer> trend = new LinkedHashMap<>();
+        LocalDate today = LocalDate.now();
+        for (int i = 29; i >= 0; i--) {
+            trend.put(today.minusDays(i), 0);
+        }
+        long cutoff = today.minusDays(29).atStartOfDay(ZoneId.systemDefault()).toEpochSecond();
+        int totalCommits = 0;
+        Set<String> authors = new HashSet<>();
+        try (Repository repository = browseService.open(repo)) {
+            var head = repository.resolve(repo.getDefaultBranch() + "^{commit}");
+            if (head != null) {
+                try (RevWalk rw = new RevWalk(repository)) {
+                    rw.markStart(rw.parseCommit(head));
+                    for (RevCommit c : rw) {
+                        totalCommits++;
+                        authors.add(c.getAuthorIdent().getName());
+                        long t = c.getCommitTime();
+                        if (t < cutoff) break;
+                        LocalDate day = Instant.ofEpochSecond(t).atZone(ZoneId.systemDefault()).toLocalDate();
+                        trend.merge(day, 1, Integer::sum);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 空仓库或引用缺失时趋势全为0
+        }
+        m.put("totalCommits", totalCommits);
+        m.put("authorCount", authors.size());
+        m.put("commitTrend", trend.entrySet().stream()
+                .map(e -> Map.of("date", e.getKey().toString(), "count", e.getValue())).toList());
+        m.put("branchCount", browseService.listBranches(repo).size());
+        m.put("tagCount", browseService.listTags(repo).size());
+        m.put("memberCount", memberMapper.selectCount(Wrappers.<RepoMember>lambdaQuery()
+                .eq(RepoMember::getRepoId, repoId)));
+
+        // 评审情况
+        Map<String, Long> prStatus = new LinkedHashMap<>();
+        for (String s : List.of("OPEN", "REVIEWING", "MERGED", "REJECTED", "CLOSED")) {
+            prStatus.put(s, prMapper.selectCount(Wrappers.<PullRequest>lambdaQuery()
+                    .eq(PullRequest::getRepoId, repoId).eq(PullRequest::getStatus, s)));
+        }
+        m.put("prStatus", prStatus);
+        m.put("openIssues", issueMapper.selectCount(Wrappers.<Issue>lambdaQuery()
+                .eq(Issue::getRepoId, repoId).eq(Issue::getStatus, "OPEN")));
+        m.put("recentLogs", logMapper.selectList(Wrappers.<OperationLog>lambdaQuery()
+                .eq(OperationLog::getRepoId, repoId).orderByDesc(OperationLog::getId).last("LIMIT 10")));
+        return m;
+    }
+
+    /** 个人工作台：我的仓库/待办概览 */
+    public Map<String, Object> dashboard() {
+        Long userId = UserContext.userId();
+        List<RepoMember> memberships = memberMapper.selectList(Wrappers.<RepoMember>lambdaQuery()
+                .eq(RepoMember::getUserId, userId));
+        List<Long> repoIds = memberships.stream().map(RepoMember::getRepoId).toList();
+        Map<String, Object> m = new HashMap<>();
+        m.put("myRepoCount", memberships.size());
+        m.put("ownedRepoCount", repoMapper.selectCount(Wrappers.<Repo>lambdaQuery().eq(Repo::getOwnerId, userId)));
+        if (repoIds.isEmpty()) {
+            m.put("openPrCount", 0);
+            m.put("myOpenPrCount", 0);
+            m.put("assignedIssueCount", 0);
+        } else {
+            m.put("openPrCount", prMapper.selectCount(Wrappers.<PullRequest>lambdaQuery()
+                    .in(PullRequest::getRepoId, repoIds).in(PullRequest::getStatus, "OPEN", "REVIEWING")));
+            m.put("myOpenPrCount", prMapper.selectCount(Wrappers.<PullRequest>lambdaQuery()
+                    .eq(PullRequest::getAuthorId, userId).in(PullRequest::getStatus, "OPEN", "REVIEWING")));
+            m.put("assignedIssueCount", issueMapper.selectCount(Wrappers.<Issue>lambdaQuery()
+                    .eq(Issue::getAssigneeId, userId).eq(Issue::getStatus, "OPEN")));
+        }
+        return m;
+    }
+}

@@ -1,0 +1,127 @@
+<template>
+  <div class="page">
+    <template v-if="store.loggedIn">
+      <div class="page-head">
+        <Avatar :name="store.user?.nickname" :size="44" />
+        <div>
+          <h2>你好，{{ store.user?.nickname }}</h2>
+          <div class="muted">欢迎回到 CodeHub 工作台</div>
+        </div>
+        <div class="spacer"></div>
+        <router-link to="/repos/new"><el-button type="primary" :icon="Plus">新建仓库</el-button></router-link>
+      </div>
+
+      <div v-if="showGuideBanner" class="guide-banner">
+        <div class="gb-icon"><el-icon :size="22"><MagicStick /></el-icon></div>
+        <div style="min-width:0">
+          <b>第一次用 CodeHub 或 Git？</b>
+          <div class="muted">新手指引用动画讲明白仓库、分支和 PR，3 分钟看懂，附可复制的操作命令。</div>
+        </div>
+        <div class="spacer"></div>
+        <router-link to="/guide"><el-button type="primary" size="small">打开新手指引</el-button></router-link>
+        <el-button size="small" text @click="dismissGuide">我已了解</el-button>
+      </div>
+
+      <el-row :gutter="14" v-if="dash" style="margin-bottom:18px">
+        <el-col :span="6" v-for="s in statItems" :key="s.label">
+          <div class="card stat-card" style="margin-bottom:0">
+            <div class="stat-icon" :style="{ background: s.bg, color: s.color }"><el-icon><component :is="s.icon" /></el-icon></div>
+            <div class="stat-num">{{ s.value }}</div>
+            <div class="stat-label">{{ s.label }}</div>
+          </div>
+        </el-col>
+      </el-row>
+    </template>
+
+    <div class="flex" style="margin-bottom:14px">
+      <h3 style="margin:0">仓库列表</h3>
+      <span class="muted">{{ repos.length }} 个仓库</span>
+      <div class="spacer"></div>
+      <el-input v-model="keyword" placeholder="搜索仓库名…" style="width:240px" clearable :prefix-icon="Search" @change="load" @clear="load" />
+    </div>
+
+    <div v-loading="loading">
+      <el-empty v-if="!repos.length && !loading" description="暂无仓库，点击右上角新建一个吧" />
+      <div class="repo-grid">
+        <div v-for="r in repos" :key="r.id" class="repo-card" @click="$router.push(`/repo/${r.id}`)">
+          <div class="flex">
+            <Avatar :name="r.ownerName" :size="34" />
+            <div style="min-width:0">
+              <div class="repo-name">{{ r.ownerName }}/{{ r.name }}</div>
+              <div class="muted" style="font-size:12px">{{ r.ownerNickname }}</div>
+            </div>
+            <div class="spacer"></div>
+            <el-tag :type="r.visibility === 1 ? 'success' : 'info'" size="small" effect="light">
+              {{ r.visibility === 1 ? '公开' : '私有' }}
+            </el-tag>
+          </div>
+          <div class="repo-desc">{{ r.description || '暂无描述' }}</div>
+          <div class="repo-meta">
+            <el-tag v-if="r.myRole" size="small" type="warning" effect="plain">{{ roleLabel[r.myRole] }}</el-tag>
+            <span class="flex" style="gap:4px"><el-icon><User /></el-icon>{{ r.memberCount }} 成员</span>
+            <div class="spacer"></div>
+            <span>更新于 {{ fmt(r.updatedAt) }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { Plus, Search, User, Folder, Promotion, EditPen, Tickets, MagicStick } from '@element-plus/icons-vue'
+import api from '../api'
+import { useUserStore } from '../stores/user'
+import Avatar from '../components/Avatar.vue'
+
+const store = useUserStore()
+const repos = ref([])
+const dash = ref(null)
+const keyword = ref('')
+const loading = ref(false)
+const roleLabel = { OWNER: '拥有者', ADMIN: '管理员', DEVELOPER: '开发者', GUEST: '访客' }
+
+const showGuideBanner = ref(localStorage.getItem('codehub_guide_dismissed') !== '1')
+function dismissGuide() {
+  showGuideBanner.value = false
+  localStorage.setItem('codehub_guide_dismissed', '1')
+}
+
+const statItems = computed(() => dash.value ? [
+  { label: '我的仓库', value: dash.value.myRepoCount, icon: Folder, bg: 'rgba(99,102,241,.15)', color: '#818cf8' },
+  { label: '进行中 PR', value: dash.value.openPrCount, icon: Promotion, bg: 'rgba(34,197,94,.15)', color: '#4ade80' },
+  { label: '我发起的 PR', value: dash.value.myOpenPrCount, icon: EditPen, bg: 'rgba(34,211,238,.15)', color: '#22d3ee' },
+  { label: '指派给我的任务', value: dash.value.assignedIssueCount, icon: Tickets, bg: 'rgba(251,146,60,.15)', color: '#fb923c' }
+] : [])
+
+function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '-' }
+
+async function load() {
+  loading.value = true
+  try {
+    repos.value = await api.get('/repos', { params: { keyword: keyword.value } })
+  } finally { loading.value = false }
+}
+
+onMounted(async () => {
+  load()
+  if (store.loggedIn) {
+    try { dash.value = await api.get('/dashboard') } catch { /* 忽略 */ }
+  }
+})
+</script>
+
+<style scoped>
+.guide-banner {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  border: 1px solid transparent; border-radius: var(--radius);
+  padding: 14px 18px; margin-bottom: 18px;
+  background: linear-gradient(var(--card), var(--card)) padding-box, var(--gradient) border-box;
+}
+.gb-icon {
+  width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(99, 102, 241, .15); color: var(--primary-bright);
+}
+</style>

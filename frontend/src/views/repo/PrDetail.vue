@@ -1,0 +1,212 @@
+<template>
+  <div v-loading="!pr">
+    <template v-if="pr">
+      <div class="card">
+        <div class="flex">
+          <el-tag :type="statusTag(pr.status)">{{ statusLabel[pr.status] }}</el-tag>
+          <h3 style="margin:0">#{{ pr.number }} {{ pr.title }}</h3>
+          <div class="spacer"></div>
+          <el-button size="small" @click="$router.push(`/repo/${repoId}/prs`)">返回列表</el-button>
+        </div>
+        <div class="muted" style="margin-top:8px">
+          <b>{{ pr.author?.nickname }}</b> 发起于 {{ fmt(pr.createdAt) }} ·
+          <span class="mono">{{ pr.sourceBranch }} → {{ pr.targetBranch }}</span>
+        </div>
+        <p v-if="pr.description" style="white-space:pre-wrap">{{ pr.description }}</p>
+
+        <el-alert v-if="preview && active" :type="preview.clean ? 'success' : 'error'" :closable="false" style="margin-top:8px">
+          <template v-if="preview.alreadyUpToDate">目标分支已包含源分支全部提交</template>
+          <template v-else-if="preview.clean">可以干净合并（无冲突）</template>
+          <template v-else>存在合并冲突：{{ preview.conflicts.join(', ') }}，请先在本地解决冲突后推送</template>
+        </el-alert>
+
+        <div class="flex" style="margin-top:12px" v-if="active">
+          <template v-if="canDevelop">
+            <el-button v-if="!isAuthor" type="success" @click="reviewDialog('APPROVED')">审核通过</el-button>
+            <el-button v-if="!isAuthor" type="danger" @click="reviewDialog('REJECTED')">拒绝</el-button>
+            <el-button v-if="canMerge" type="primary" :disabled="preview && !preview.clean" @click="doMerge">执行合并</el-button>
+            <el-button @click="doClose">关闭PR</el-button>
+          </template>
+          <span v-if="!canMerge && canDevelop" class="muted">需最新审核结论为"通过"后才能合并</span>
+        </div>
+        <div class="flex" style="margin-top:12px" v-else-if="canDevelop && (pr.status === 'CLOSED' || pr.status === 'REJECTED')">
+          <el-button @click="doReopen">重新打开</el-button>
+        </div>
+        <div v-if="pr.mergeSha" class="muted mono" style="margin-top:8px">合并提交: {{ pr.mergeSha }}</div>
+      </div>
+
+      <el-tabs v-model="tab">
+        <el-tab-pane :label="`讨论 (${comments.length})`" name="conv">
+          <div class="card">
+            <div v-for="c in generalComments" :key="c.id" class="comment">
+              <div class="flex">
+                <b>{{ c.user?.nickname }}</b>
+                <span class="muted">{{ fmt(c.createdAt) }}</span>
+                <el-tag v-if="c.filePath" size="small" type="warning" effect="plain" class="mono">{{ c.filePath }}:{{ c.lineNumber }}</el-tag>
+                <div class="spacer"></div>
+                <el-button v-if="canDelete(c)" size="small" text type="danger" @click="delComment(c)">删除</el-button>
+              </div>
+              <div style="white-space:pre-wrap;margin-top:4px">{{ c.content }}</div>
+            </div>
+            <el-empty v-if="!generalComments.length" description="暂无评论" :image-size="60" />
+            <template v-if="canDevelop && active">
+              <el-divider />
+              <el-input v-model="newComment" type="textarea" :rows="3" placeholder="发表总体评论…" />
+              <el-button type="primary" style="margin-top:8px" @click="postComment">评论</el-button>
+            </template>
+          </div>
+
+          <div class="card">
+            <h4 style="margin-top:0">审核记录</h4>
+            <div v-for="r in pr.reviews" :key="r.id" class="comment">
+              <el-tag :type="r.verdict === 'APPROVED' ? 'success' : 'danger'" size="small">{{ r.verdict === 'APPROVED' ? '通过' : '拒绝' }}</el-tag>
+              <b style="margin-left:8px">{{ r.reviewer?.nickname }}</b>
+              <span class="muted" style="margin-left:8px">{{ fmt(r.createdAt) }}</span>
+              <div v-if="r.comment" style="margin-top:4px">{{ r.comment }}</div>
+            </div>
+            <el-empty v-if="!pr.reviews?.length" description="暂无审核" :image-size="60" />
+          </div>
+
+          <div class="card">
+            <h4 style="margin-top:0">动态留痕</h4>
+            <el-timeline>
+              <el-timeline-item v-for="e in pr.events" :key="e.id" :timestamp="fmt(e.createdAt)" placement="top">
+                <b>{{ e.user?.nickname }}</b> {{ eventLabel[e.type] || e.type }}
+                <span v-if="e.detail" class="muted"> · {{ e.detail }}</span>
+              </el-timeline-item>
+            </el-timeline>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane :label="`文件变更 (${diff?.fileCount ?? 0})`" name="diff">
+          <div class="card" v-if="diff">
+            <DiffViewer :diff="diff" :comments="comments" :can-comment="canDevelop && active"
+                        :commit-sha="pr.sourceSha" @comment="postLineComment" />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+
+      <el-dialog v-model="reviewVisible" :title="verdict === 'APPROVED' ? '审核通过' : '拒绝PR'" width="460px">
+        <el-input v-model="reviewComment" type="textarea" :rows="3" placeholder="审核意见（可选）" />
+        <template #footer>
+          <el-button @click="reviewVisible = false">取消</el-button>
+          <el-button :type="verdict === 'APPROVED' ? 'success' : 'danger'" @click="submitReview">提交</el-button>
+        </template>
+      </el-dialog>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import api from '../../api'
+import { useUserStore } from '../../stores/user'
+import DiffViewer from '../../components/DiffViewer.vue'
+
+const route = useRoute()
+const store = useUserStore()
+const repoId = inject('repoId')
+const canDevelop = inject('canDevelop')
+const canAdmin = inject('canAdmin')
+const reloadRepo = inject('reloadRepo')
+
+const pr = ref(null)
+const diff = ref(null)
+const comments = ref([])
+const preview = ref(null)
+const tab = ref('conv')
+const newComment = ref('')
+const reviewVisible = ref(false)
+const reviewComment = ref('')
+const verdict = ref('APPROVED')
+
+const statusLabel = { OPEN: '打开', REVIEWING: '评审中', MERGED: '已合并', REJECTED: '已拒绝', CLOSED: '已关闭' }
+const eventLabel = {
+  CREATED: '发起了PR', COMMENTED: '发表了评论', REVIEW_APPROVED: '审核通过',
+  REVIEW_REJECTED: '审核拒绝', MERGED: '执行了合并', CLOSED: '关闭了PR', REOPENED: '重新打开'
+}
+
+const prId = computed(() => route.params.prId)
+const active = computed(() => pr.value && ['OPEN', 'REVIEWING'].includes(pr.value.status))
+const isAuthor = computed(() => pr.value?.author?.id === store.user?.id)
+const generalComments = computed(() => comments.value.filter(c => !c.filePath))
+const canMerge = computed(() => {
+  if (!active.value) return false
+  if (!(isAuthor.value || canAdmin.value)) return false
+  const reviews = pr.value?.reviews || []
+  return reviews.length > 0 && reviews[reviews.length - 1].verdict === 'APPROVED'
+})
+
+function statusTag(s) { return { OPEN: 'success', REVIEWING: 'warning', MERGED: 'primary', REJECTED: 'danger', CLOSED: 'info' }[s] || 'info' }
+function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
+function canDelete(c) { return c.user?.id === store.user?.id || canAdmin.value }
+
+async function load() {
+  pr.value = await api.get(`/prs/${prId.value}`)
+  comments.value = await api.get(`/prs/${prId.value}/comments`)
+  diff.value = await api.get(`/prs/${prId.value}/diff`)
+  if (active.value) preview.value = await api.get(`/prs/${prId.value}/merge-preview`)
+}
+
+async function postComment() {
+  if (!newComment.value.trim()) return ElMessage.warning('请输入评论内容')
+  await api.post(`/prs/${prId.value}/comments`, { content: newComment.value })
+  newComment.value = ''
+  load()
+}
+
+async function postLineComment(payload) {
+  await api.post(`/prs/${prId.value}/comments`, payload)
+  ElMessage.success('行级评论已发表')
+  load()
+}
+
+async function delComment(c) {
+  await api.delete(`/prs/${prId.value}/comments/${c.id}`)
+  load()
+}
+
+function reviewDialog(v) {
+  verdict.value = v
+  reviewComment.value = ''
+  reviewVisible.value = true
+}
+
+async function submitReview() {
+  await api.post(`/prs/${prId.value}/review`, { verdict: verdict.value, comment: reviewComment.value })
+  ElMessage.success('审核意见已提交')
+  reviewVisible.value = false
+  load()
+  reloadRepo()
+}
+
+async function doMerge() {
+  await ElMessageBox.confirm('确认将该PR合并到目标分支？', '执行合并', { type: 'warning' })
+  const sha = await api.post(`/prs/${prId.value}/merge`)
+  ElMessage.success('合并成功: ' + sha.slice(0, 7))
+  load()
+  reloadRepo()
+}
+
+async function doClose() {
+  await ElMessageBox.confirm('确认关闭该PR？', '提示', { type: 'warning' })
+  await api.post(`/prs/${prId.value}/close`)
+  load()
+  reloadRepo()
+}
+
+async function doReopen() {
+  await api.post(`/prs/${prId.value}/reopen`)
+  load()
+  reloadRepo()
+}
+
+watch(prId, load)
+onMounted(load)
+</script>
+
+<style scoped>
+.comment { padding: 10px 0; border-bottom: 1px solid var(--border); }
+</style>

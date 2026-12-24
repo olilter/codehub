@@ -1,0 +1,86 @@
+<template>
+  <div>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <router-link to="/" class="logo">
+          <span class="logo-mark"><el-icon :size="16"><Connection /></el-icon></span>
+          CodeHub
+        </router-link>
+        <span class="slogan">轻量级代码托管与代码评审平台</span>
+        <div class="spacer"></div>
+        <router-link to="/guide" class="guide-link">
+          <el-icon :size="15"><QuestionFilled /></el-icon>
+          <span>新手指引</span>
+        </router-link>
+        <template v-if="store.loggedIn">
+          <router-link to="/repos/new">
+            <el-button size="small" type="primary" :icon="Plus">新建仓库</el-button>
+          </router-link>
+          <router-link to="/notifications" class="notif-link">
+            <el-badge :value="store.unread" :hidden="!store.unread" :max="99">
+              <el-icon :size="18"><Bell /></el-icon>
+            </el-badge>
+          </router-link>
+          <el-dropdown @command="onCommand">
+            <span class="user-chip">
+              <Avatar :name="store.user?.nickname || store.user?.username" :size="26" />
+              <span class="user-name">{{ store.user?.nickname }}</span>
+              <el-icon :size="12"><arrow-down /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item disabled>@{{ store.user?.username }}</el-dropdown-item>
+                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </template>
+        <router-link v-else to="/login"><el-button size="small">登录</el-button></router-link>
+      </div>
+    </header>
+    <router-view />
+  </div>
+</template>
+
+<script setup>
+import { onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { ArrowDown, Connection, Bell, Plus, QuestionFilled } from '@element-plus/icons-vue'
+import { useUserStore } from './stores/user'
+import Avatar from './components/Avatar.vue'
+
+const store = useUserStore()
+const router = useRouter()
+
+function onCommand(cmd) {
+  if (cmd === 'logout') {
+    store.logout()
+    router.push('/login')
+  }
+}
+
+onMounted(() => {
+  store.refreshUnread()
+  setInterval(() => store.refreshUnread(), 30000)
+})
+</script>
+
+<style scoped>
+.topbar { background: rgba(11, 14, 20, .88); backdrop-filter: blur(12px); color: #fff; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid #1f2633; }
+.topbar-inner { max-width: 1140px; margin: 0 auto; padding: 9px 16px; display: flex; align-items: center; gap: 14px; }
+.logo { color: #fff; font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.logo:hover { color: #fff; }
+.logo-mark {
+  width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #6366f1, #22d3ee);
+}
+.slogan { color: #8b949e; font-size: 12px; }
+.notif-link { color: #8b949e; display: flex; align-items: center; padding: 4px; }
+.notif-link:hover { color: #fff; }
+.guide-link { color: #8b949e; display: flex; align-items: center; gap: 5px; font-size: 13px; padding: 4px 8px; border-radius: 8px; }
+.guide-link:hover { color: #a5b4fc; background: rgba(99, 102, 241, .12); }
+.user-chip { color: #fff; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: 8px; }
+.user-chip:hover { background: rgba(255, 255, 255, .08); }
+.user-name { font-size: 13px; }
+@media (max-width: 720px) { .slogan { display: none; } }
+</style>

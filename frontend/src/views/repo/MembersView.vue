@@ -1,0 +1,96 @@
+<template>
+  <div class="card">
+    <div class="flex" style="margin-bottom:12px">
+      <h3 style="margin:0">仓库成员</h3>
+      <div class="spacer"></div>
+      <el-button v-if="canAdmin" type="primary" size="small" @click="dialog = true">添加成员</el-button>
+    </div>
+    <el-table :data="members" v-loading="loading" empty-text="暂无成员">
+      <el-table-column label="用户" min-width="200">
+        <template #default="{ row }">
+          <b>{{ row.nickname }}</b> <span class="muted">@{{ row.username }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="角色" width="160">
+        <template #default="{ row }">
+          <el-select v-if="canAdmin && row.role !== 'OWNER'" :model-value="row.role" size="small" @change="r => changeRole(row, r)">
+            <el-option label="管理员" value="ADMIN" />
+            <el-option label="开发者" value="DEVELOPER" />
+            <el-option label="访客" value="GUEST" />
+          </el-select>
+          <el-tag v-else size="small" type="warning">{{ roleLabel[row.role] }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="加入时间" width="170">
+        <template #default="{ row }"><span class="muted">{{ fmt(row.joinedAt) }}</span></template>
+      </el-table-column>
+      <el-table-column label="操作" width="100">
+        <template #default="{ row }">
+          <el-button v-if="canAdmin && row.role !== 'OWNER'" size="small" text type="danger" @click="remove(row)">移除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-dialog v-model="dialog" title="添加成员" width="440px">
+      <el-form label-width="70px">
+        <el-form-item label="用户名"><el-input v-model="form.username" placeholder="平台已注册用户名" /></el-form-item>
+        <el-form-item label="角色">
+          <el-select v-model="form.role" style="width:100%">
+            <el-option label="管理员（管理成员与设置）" value="ADMIN" />
+            <el-option label="开发者（推送/PR/Issue）" value="DEVELOPER" />
+            <el-option label="访客（只读）" value="GUEST" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialog = false">取消</el-button>
+        <el-button type="primary" @click="add">添加</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { inject, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import api from '../../api'
+
+const repoId = inject('repoId')
+const canAdmin = inject('canAdmin')
+const members = ref([])
+const loading = ref(false)
+const dialog = ref(false)
+const form = reactive({ username: '', role: 'DEVELOPER' })
+const roleLabel = { OWNER: '拥有者', ADMIN: '管理员', DEVELOPER: '开发者', GUEST: '访客' }
+
+function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
+
+async function load() {
+  loading.value = true
+  try { members.value = await api.get(`/repos/${repoId.value}/members`) } finally { loading.value = false }
+}
+
+async function add() {
+  if (!form.username) return ElMessage.warning('请输入用户名')
+  await api.post(`/repos/${repoId.value}/members`, form)
+  ElMessage.success('已添加')
+  dialog.value = false
+  form.username = ''
+  load()
+}
+
+async function changeRole(row, role) {
+  await api.put(`/repos/${repoId.value}/members/${row.id}`, { role })
+  ElMessage.success('角色已更新')
+  load()
+}
+
+async function remove(row) {
+  await ElMessageBox.confirm(`确认移除成员 ${row.nickname}？`, '提示', { type: 'warning' })
+  await api.delete(`/repos/${repoId.value}/members/${row.id}`)
+  ElMessage.success('已移除')
+  load()
+}
+
+onMounted(load)
+</script>

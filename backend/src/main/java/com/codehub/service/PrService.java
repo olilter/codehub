@@ -1,0 +1,391 @@
+package com.codehub.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.codehub.common.BizException;
+import com.codehub.dto.DiffDtos.DiffResult;
+import com.codehub.entity.*;
+import com.codehub.mapper.*;
+import com.codehub.security.PermissionService;
+import com.codehub.security.RepoRole;
+import com.codehub.security.UserContext;
+import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.*;
+
+/**
+ * Pull Request 评审流程与状态机：
+ * OPEN --(收到他人评论/审核)--> REVIEWING --(审核通过+执行合并)--> MERGED
+ *                                     \--(审核拒绝)--> REJECTED
+ * OPEN/REVIEWING --(作者或管理员关闭)--> CLOSED --(重开)--> OPEN
+ * 全过程评论、审核意见与状态变更写入 pr_event 留痕。
+ */
+@Service
+@RequiredArgsConstructor
+public class PrService {
+    private final PullRequestMapper prMapper;
+    private final PrCommentMapper commentMapper;
+    private final PrReviewMapper reviewMapper;
+    private final PrEventMapper eventMapper;
+    private final RepoMemberMapper memberMapper;
+    private final PermissionService permissionService;
+    private final GitBrowseService browseService;
+    private final GitDiffService diffService;
+    private final NotificationService notificationService;
+    private final AuthService authService;
+
+    @Transactional
+    public PullRequest create(Long repoId, String title, String description,
+                              String sourceBranch, String targetBranch) {
+        Repo repo = permissionService.check(repoId, RepoRole.DEVELOPER);
+        if (title == null || title.isBlank()) {
+            throw new BizException(400, "标题不能为空");
+        }
+        if (sourceBranch.equals(targetBranch)) {
+            throw new BizException(400, "源分支与目标分支不能相同");
+        }
+        var repoGit = browseService.open(repo);
+        String sourceSha;
+        try {
+            sourceSha = browseService.resolveCommit(repoGit, sourceBranch).name();
+            browseService.resolveCommit(repoGit, targetBranch);
+        } finally {
+            repoGit.close();
+        }
+        if (prMapper.selectCount(Wrappers.<PullRequest>lambdaQuery()
+                .eq(PullRequest::getRepoId, repoId)
+                .eq(PullRequest::getSourceBranch, sourceBranch)
+                .eq(PullRequest::getTargetBranch, targetBranch)
+                .in(PullRequest::getStatus, "OPEN", "REVIEWING")) > 0) {
+            throw new BizException(400, "相同分支间已存在进行中的PR");
+        }
+        PullRequest pr = new PullRequest();
+        pr.setRepoId(repoId);
+        pr.setNumber(nextNumber(repoId));
+        pr.setTitle(title.trim());
+        pr.setDescription(description);
+        pr.setSourceBranch(sourceBranch);
+        pr.setTargetBranch(targetBranch);
+        pr.setSourceSha(sourceSha);
+        pr.setStatus("OPEN");
+        pr.setAuthorId(UserContext.userId());
+        prMapper.insert(pr);
+        addEvent(pr.getId(), "CREATED", sourceBranch + " → " + targetBranch);
+
+        notificationService.notifyUsers(adminIds(repoId), UserContext.userId(), "PR_CREATED",
+                "新的合并请求 #" + pr.getNumber(), title,
+                "/repo/" + repoId + "/pr/" + pr.getId());
+        return pr;
+    }
+
+    public List<Map<String, Object>> list(Long repoId, String status) {
+        permissionService.check(repoId, RepoRole.GUEST);
+        var q = Wrappers.<PullRequest>lambdaQuery().eq(PullRequest::getRepoId, repoId)
+                .orderByDesc(PullRequest::getId);
+        if (status != null && !status.isBlank() && !"ALL".equals(status)) {
+            q.eq(PullRequest::getStatus, status);
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (PullRequest pr : prMapper.selectList(q)) {
+            result.add(briefMap(pr));
+        }
+        return result;
+    }
+
+    public Map<String, Object> detail(Long prId) {
+        PullRequest pr = getPrOrThrow(prId);
+        permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        Map<String, Object> m = briefMap(pr);
+        m.put("description", pr.getDescription());
+        m.put("sourceSha", pr.getSourceSha());
+        m.put("mergeSha", pr.getMergeSha());
+        m.put("mergedAt", pr.getMergedAt());
+        m.put("reviews", listReviews(prId));
+        m.put("events", listEvents(prId));
+        return m;
+    }
+
+    public DiffResult diff(Long prId) {
+        PullRequest pr = getPrOrThrow(prId);
+        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        // 已合并的PR展示合并提交引入的变更（分支合入后直接对比会为空）
+        if ("MERGED".equals(pr.getStatus()) && pr.getMergeSha() != null) {
+            return diffService.diffCommit(repo, pr.getMergeSha());
+        }
+        return diffService.diffBranches(repo, pr.getTargetBranch(), pr.getSourceBranch());
+    }
+
+    public GitDiffService.MergePreview mergePreview(Long prId) {
+        PullRequest pr = getPrOrThrow(prId);
+        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        return diffService.previewMerge(repo, pr.getSourceBranch(), pr.getTargetBranch());
+    }
+
+    // ---------- 评论（总体 + 行级） ----------
+
+    @Transactional
+    public PrComment comment(Long prId, String content, String filePath, Integer lineNumber, String commitSha) {
+        PullRequest pr = getPrOrThrow(prId);
+        permissionService.check(pr.getRepoId(), RepoRole.DEVELOPER);
+        assertActive(pr);
+        if (content == null || content.isBlank()) {
+            throw new BizException(400, "评论内容不能为空");
+        }
+        if ((filePath == null) != (lineNumber == null)) {
+            throw new BizException(400, "行级评论需同时提供文件路径与行号");
+        }
+        PrComment c = new PrComment();
+        c.setPrId(prId);
+        c.setUserId(UserContext.userId());
+        c.setContent(content.trim());
+        c.setFilePath(filePath);
+        c.setLineNumber(lineNumber);
+        c.setCommitSha(commitSha != null ? commitSha : pr.getSourceSha());
+        commentMapper.insert(c);
+        addEvent(prId, "COMMENTED", filePath != null ? filePath + ":" + lineNumber : "总体评论");
+
+        // 他人首次参与 → OPEN 进入 REVIEWING
+        if ("OPEN".equals(pr.getStatus()) && !UserContext.userId().equals(pr.getAuthorId())) {
+            pr.setStatus("REVIEWING");
+            prMapper.updateById(pr);
+        }
+        notificationService.notifyUsers(participantIds(pr), UserContext.userId(), "PR_COMMENTED",
+                "PR #" + pr.getNumber() + " 有新评论", content,
+                "/repo/" + pr.getRepoId() + "/pr/" + prId);
+        return c;
+    }
+
+    public List<Map<String, Object>> listComments(Long prId) {
+        PullRequest pr = getPrOrThrow(prId);
+        permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (PrComment c : commentMapper.selectList(Wrappers.<PrComment>lambdaQuery()
+                .eq(PrComment::getPrId, prId).orderByAsc(PrComment::getId))) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", c.getId());
+            m.put("content", c.getContent());
+            m.put("filePath", c.getFilePath());
+            m.put("lineNumber", c.getLineNumber());
+            m.put("commitSha", c.getCommitSha());
+            m.put("createdAt", c.getCreatedAt());
+            m.put("user", authService.userInfo(authService.getById(c.getUserId())));
+            result.add(m);
+        }
+        return result;
+    }
+
+    @Transactional
+    public void deleteComment(Long prId, Long commentId) {
+        PullRequest pr = getPrOrThrow(prId);
+        permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        PrComment c = commentMapper.selectById(commentId);
+        if (c == null || !c.getPrId().equals(prId)) {
+            throw new BizException(404, "评论不存在");
+        }
+        RepoRole role = permissionService.resolveRole(UserContext.userId(),
+                permissionService.getRepoOrThrow(pr.getRepoId()));
+        if (!c.getUserId().equals(UserContext.userId()) && (role == null || !role.covers(RepoRole.ADMIN))) {
+            throw new BizException(403, "只能删除自己的评论");
+        }
+        commentMapper.deleteById(commentId);
+    }
+
+    // ---------- 审核 ----------
+
+    @Transactional
+    public void review(Long prId, String verdict, String comment) {
+        PullRequest pr = getPrOrThrow(prId);
+        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.DEVELOPER);
+        assertActive(pr);
+        if (!"APPROVED".equals(verdict) && !"REJECTED".equals(verdict)) {
+            throw new BizException(400, "审核结论必须为 APPROVED 或 REJECTED");
+        }
+        if (UserContext.userId().equals(pr.getAuthorId())) {
+            throw new BizException(400, "不能审核自己发起的PR");
+        }
+        PrReview review = new PrReview();
+        review.setPrId(prId);
+        review.setReviewerId(UserContext.userId());
+        review.setVerdict(verdict);
+        review.setComment(comment);
+        reviewMapper.insert(review);
+
+        if ("APPROVED".equals(verdict)) {
+            pr.setStatus("REVIEWING");
+            addEvent(prId, "REVIEW_APPROVED", comment);
+        } else {
+            pr.setStatus("REJECTED");
+            addEvent(prId, "REVIEW_REJECTED", comment);
+        }
+        prMapper.updateById(pr);
+        notificationService.notifyUsers(participantIds(pr), UserContext.userId(), "PR_REVIEWED",
+                "PR #" + pr.getNumber() + ("APPROVED".equals(verdict) ? " 审核通过" : " 被拒绝"),
+                comment, "/repo/" + repo.getId() + "/pr/" + prId);
+    }
+
+    // ---------- 合并 ----------
+
+    @Transactional
+    public String merge(Long prId) {
+        PullRequest pr = getPrOrThrow(prId);
+        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.DEVELOPER);
+        assertActive(pr);
+        boolean isAdmin = permissionService.resolveRole(UserContext.userId(), repo).covers(RepoRole.ADMIN);
+        if (!isAdmin && !UserContext.userId().equals(pr.getAuthorId())) {
+            throw new BizException(403, "只有作者或管理员可执行合并");
+        }
+        List<PrReview> reviews = reviewMapper.selectList(Wrappers.<PrReview>lambdaQuery()
+                .eq(PrReview::getPrId, prId).orderByDesc(PrReview::getId));
+        if (reviews.isEmpty() || !"APPROVED".equals(reviews.get(0).getVerdict())) {
+            throw new BizException(400, "需先获得审核通过（最新审核结论为APPROVED）才能合并");
+        }
+        User user = authService.getById(UserContext.userId());
+        PersonIdent ident = new PersonIdent(user.getNickname(),
+                user.getEmail() == null || user.getEmail().isBlank()
+                        ? user.getUsername() + "@codehub.local" : user.getEmail());
+        String message = "Merge PR #" + pr.getNumber() + ": " + pr.getTitle()
+                + " (" + pr.getSourceBranch() + " → " + pr.getTargetBranch() + ")";
+        String mergeSha = diffService.merge(repo, pr.getSourceBranch(), pr.getTargetBranch(), ident, message);
+
+        pr.setStatus("MERGED");
+        pr.setMergeSha(mergeSha);
+        pr.setMergedBy(UserContext.userId());
+        pr.setMergedAt(LocalDateTime.now());
+        prMapper.updateById(pr);
+        addEvent(prId, "MERGED", mergeSha);
+        notificationService.notifyUsers(participantIds(pr), UserContext.userId(), "PR_MERGED",
+                "PR #" + pr.getNumber() + " 已合并", message,
+                "/repo/" + repo.getId() + "/pr/" + prId);
+        return mergeSha;
+    }
+
+    @Transactional
+    public void close(Long prId) {
+        PullRequest pr = getPrOrThrow(prId);
+        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        assertActive(pr);
+        requireAuthorOrAdmin(pr, repo);
+        pr.setStatus("CLOSED");
+        prMapper.updateById(pr);
+        addEvent(prId, "CLOSED", null);
+    }
+
+    @Transactional
+    public void reopen(Long prId) {
+        PullRequest pr = getPrOrThrow(prId);
+        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        if (!"CLOSED".equals(pr.getStatus()) && !"REJECTED".equals(pr.getStatus())) {
+            throw new BizException(400, "只有已关闭/已拒绝的PR可以重开");
+        }
+        requireAuthorOrAdmin(pr, repo);
+        pr.setStatus("OPEN");
+        prMapper.updateById(pr);
+        addEvent(prId, "REOPENED", null);
+    }
+
+    // ---------- 内部工具 ----------
+
+    public PullRequest getPrOrThrow(Long prId) {
+        PullRequest pr = prMapper.selectById(prId);
+        if (pr == null) {
+            throw new BizException(404, "PR不存在");
+        }
+        return pr;
+    }
+
+    private void assertActive(PullRequest pr) {
+        if (!"OPEN".equals(pr.getStatus()) && !"REVIEWING".equals(pr.getStatus())) {
+            throw new BizException(400, "PR已结束（" + pr.getStatus() + "），不可操作");
+        }
+    }
+
+    private void requireAuthorOrAdmin(PullRequest pr, Repo repo) {
+        RepoRole role = permissionService.resolveRole(UserContext.userId(), repo);
+        if (!UserContext.userId().equals(pr.getAuthorId()) && (role == null || !role.covers(RepoRole.ADMIN))) {
+            throw new BizException(403, "只有作者或管理员可操作");
+        }
+    }
+
+    private int nextNumber(Long repoId) {
+        PullRequest last = prMapper.selectOne(Wrappers.<PullRequest>lambdaQuery()
+                .eq(PullRequest::getRepoId, repoId).orderByDesc(PullRequest::getNumber).last("LIMIT 1"));
+        return last == null ? 1 : last.getNumber() + 1;
+    }
+
+    private void addEvent(Long prId, String type, String detail) {
+        PrEvent e = new PrEvent();
+        e.setPrId(prId);
+        e.setUserId(UserContext.userId());
+        e.setType(type);
+        e.setDetail(detail != null && detail.length() > 500 ? detail.substring(0, 500) : detail);
+        eventMapper.insert(e);
+    }
+
+    private List<Long> adminIds(Long repoId) {
+        return memberMapper.selectList(Wrappers.<RepoMember>lambdaQuery()
+                        .eq(RepoMember::getRepoId, repoId)
+                        .in(RepoMember::getRole, "OWNER", "ADMIN"))
+                .stream().map(RepoMember::getUserId).toList();
+    }
+
+    /** 作者 + 评论者 + 审核者 */
+    private Set<Long> participantIds(PullRequest pr) {
+        Set<Long> ids = new HashSet<>();
+        ids.add(pr.getAuthorId());
+        commentMapper.selectList(Wrappers.<PrComment>lambdaQuery().eq(PrComment::getPrId, pr.getId()))
+                .forEach(c -> ids.add(c.getUserId()));
+        reviewMapper.selectList(Wrappers.<PrReview>lambdaQuery().eq(PrReview::getPrId, pr.getId()))
+                .forEach(r -> ids.add(r.getReviewerId()));
+        return ids;
+    }
+
+    private Map<String, Object> briefMap(PullRequest pr) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("id", pr.getId());
+        m.put("repoId", pr.getRepoId());
+        m.put("number", pr.getNumber());
+        m.put("title", pr.getTitle());
+        m.put("sourceBranch", pr.getSourceBranch());
+        m.put("targetBranch", pr.getTargetBranch());
+        m.put("status", pr.getStatus());
+        m.put("createdAt", pr.getCreatedAt());
+        m.put("updatedAt", pr.getUpdatedAt());
+        m.put("author", authService.userInfo(authService.getById(pr.getAuthorId())));
+        m.put("commentCount", commentMapper.selectCount(Wrappers.<PrComment>lambdaQuery().eq(PrComment::getPrId, pr.getId())));
+        return m;
+    }
+
+    private List<Map<String, Object>> listReviews(Long prId) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (PrReview r : reviewMapper.selectList(Wrappers.<PrReview>lambdaQuery()
+                .eq(PrReview::getPrId, prId).orderByAsc(PrReview::getId))) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", r.getId());
+            m.put("verdict", r.getVerdict());
+            m.put("comment", r.getComment());
+            m.put("createdAt", r.getCreatedAt());
+            m.put("reviewer", authService.userInfo(authService.getById(r.getReviewerId())));
+            result.add(m);
+        }
+        return result;
+    }
+
+    private List<Map<String, Object>> listEvents(Long prId) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (PrEvent e : eventMapper.selectList(Wrappers.<PrEvent>lambdaQuery()
+                .eq(PrEvent::getPrId, prId).orderByAsc(PrEvent::getId))) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", e.getId());
+            m.put("type", e.getType());
+            m.put("detail", e.getDetail());
+            m.put("createdAt", e.getCreatedAt());
+            User u = authService.getById(e.getUserId());
+            m.put("user", u == null ? null : authService.userInfo(u));
+            result.add(m);
+        }
+        return result;
+    }
+}

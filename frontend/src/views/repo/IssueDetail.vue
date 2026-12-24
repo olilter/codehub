@@ -1,0 +1,94 @@
+<template>
+  <div v-loading="!issue">
+    <template v-if="issue">
+      <div class="card">
+        <div class="flex">
+          <el-tag :type="issue.status === 'OPEN' ? 'success' : 'info'">{{ issue.status === 'OPEN' ? '打开' : '已关闭' }}</el-tag>
+          <h3 style="margin:0">#{{ issue.number }} {{ issue.title }}</h3>
+          <div class="spacer"></div>
+          <el-button size="small" @click="$router.push(`/repo/${repoId}/issues`)">返回列表</el-button>
+        </div>
+        <div class="muted" style="margin-top:8px">
+          <b>{{ issue.author?.nickname }}</b> 创建于 {{ fmt(issue.createdAt) }}
+          <template v-if="issue.assignee"> · 指派给 <b>{{ issue.assignee.nickname }}</b></template>
+        </div>
+        <p v-if="issue.content" style="white-space:pre-wrap">{{ issue.content }}</p>
+        <div class="flex" v-if="canDevelop">
+          <el-select v-model="assigneeId" placeholder="指派给…" style="width:180px" clearable size="small">
+            <el-option v-for="m in members" :key="m.id" :label="m.nickname" :value="m.id" />
+          </el-select>
+          <el-button size="small" @click="assign">更新指派</el-button>
+          <div class="spacer"></div>
+          <el-button v-if="issue.status === 'OPEN'" size="small" type="warning" @click="setStatus('CLOSED')">关闭任务</el-button>
+          <el-button v-else size="small" type="success" @click="setStatus('OPEN')">重新打开</el-button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h4 style="margin-top:0">评论 ({{ issue.comments?.length || 0 }})</h4>
+        <div v-for="c in issue.comments" :key="c.id" class="comment">
+          <b>{{ c.user?.nickname }}</b>
+          <span class="muted" style="margin-left:8px">{{ fmt(c.createdAt) }}</span>
+          <div style="white-space:pre-wrap;margin-top:4px">{{ c.content }}</div>
+        </div>
+        <el-empty v-if="!issue.comments?.length" description="暂无评论" :image-size="60" />
+        <template v-if="canDevelop">
+          <el-divider />
+          <el-input v-model="newComment" type="textarea" :rows="3" placeholder="发表评论…" />
+          <el-button type="primary" style="margin-top:8px" @click="postComment">评论</el-button>
+        </template>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import api from '../../api'
+
+const route = useRoute()
+const repoId = inject('repoId')
+const canDevelop = inject('canDevelop')
+const issue = ref(null)
+const members = ref([])
+const newComment = ref('')
+const assigneeId = ref(null)
+
+const issueId = computed(() => route.params.issueId)
+function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
+
+async function load() {
+  issue.value = await api.get(`/issues/${issueId.value}`)
+  assigneeId.value = issue.value.assignee?.id || null
+}
+
+async function postComment() {
+  if (!newComment.value.trim()) return ElMessage.warning('请输入评论内容')
+  await api.post(`/issues/${issueId.value}/comments`, { content: newComment.value })
+  newComment.value = ''
+  load()
+}
+
+async function assign() {
+  await api.put(`/issues/${issueId.value}/assignee`, { assigneeId: assigneeId.value })
+  ElMessage.success('指派已更新')
+  load()
+}
+
+async function setStatus(s) {
+  await api.put(`/issues/${issueId.value}/status`, { status: s })
+  load()
+}
+
+watch(issueId, load)
+onMounted(async () => {
+  load()
+  try { members.value = await api.get(`/repos/${repoId.value}/members`) } catch { /* 忽略 */ }
+})
+</script>
+
+<style scoped>
+.comment { padding: 10px 0; border-bottom: 1px solid var(--border); }
+</style>

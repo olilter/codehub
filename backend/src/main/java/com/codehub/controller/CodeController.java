@@ -1,0 +1,145 @@
+package com.codehub.controller;
+
+import com.codehub.aspect.OpLog;
+import com.codehub.common.Result;
+import com.codehub.dto.BrowseDtos.*;
+import com.codehub.dto.DiffDtos.DiffResult;
+import com.codehub.dto.Requests.CreateBranchReq;
+import com.codehub.dto.Requests.CreateTagReq;
+import com.codehub.entity.Repo;
+import com.codehub.security.Anonymous;
+import com.codehub.security.PermissionService;
+import com.codehub.security.RepoRole;
+import com.codehub.security.RequireRepoRole;
+import com.codehub.service.GitBrowseService;
+import com.codehub.service.GitDiffService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/** 代码浏览与版本控制接口 */
+@RestController
+@RequestMapping("/api/repos/{repoId}/code")
+@RequiredArgsConstructor
+public class CodeController {
+    private final GitBrowseService browseService;
+    private final GitDiffService diffService;
+    private final PermissionService permissionService;
+
+    @Anonymous
+    @GetMapping("/tree")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<List<TreeEntry>> tree(@PathVariable Long repoId,
+                                        @RequestParam(required = false) String ref,
+                                        @RequestParam(required = false, defaultValue = "") String path) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        String r = ref == null || ref.isBlank() ? repo.getDefaultBranch() : ref;
+        return Result.ok(browseService.listTree(repo, r, path));
+    }
+
+    @Anonymous
+    @GetMapping("/blob")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<BlobContent> blob(@PathVariable Long repoId,
+                                    @RequestParam(required = false) String ref,
+                                    @RequestParam String path) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        String r = ref == null || ref.isBlank() ? repo.getDefaultBranch() : ref;
+        return Result.ok(browseService.getBlob(repo, r, path));
+    }
+
+    @Anonymous
+    @GetMapping("/commits")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<List<CommitInfo>> commits(@PathVariable Long repoId,
+                                            @RequestParam(required = false) String ref,
+                                            @RequestParam(defaultValue = "1") int page,
+                                            @RequestParam(defaultValue = "20") int size) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        String r = ref == null || ref.isBlank() ? repo.getDefaultBranch() : ref;
+        return Result.ok(browseService.listCommits(repo, r, page, Math.min(size, 100)));
+    }
+
+    @Anonymous
+    @GetMapping("/commits/{sha}")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<CommitInfo> commitDetail(@PathVariable Long repoId, @PathVariable String sha) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        return Result.ok(browseService.getCommit(repo, sha));
+    }
+
+    @Anonymous
+    @GetMapping("/commits/{sha}/diff")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<DiffResult> commitDiff(@PathVariable Long repoId, @PathVariable String sha) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        return Result.ok(diffService.diffCommit(repo, sha));
+    }
+
+    @Anonymous
+    @GetMapping("/diff")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<DiffResult> branchDiff(@PathVariable Long repoId,
+                                         @RequestParam String base, @RequestParam String head) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        return Result.ok(diffService.diffBranches(repo, base, head));
+    }
+
+    // ---------- 分支 ----------
+
+    @Anonymous
+    @GetMapping("/branches")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<List<BranchInfo>> branches(@PathVariable Long repoId) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        return Result.ok(browseService.listBranches(repo));
+    }
+
+    @PostMapping("/branches")
+    @RequireRepoRole(RepoRole.DEVELOPER)
+    @OpLog(action = "CREATE_BRANCH", repoIdParam = "repoId")
+    public Result<Void> createBranch(@PathVariable Long repoId, @Valid @RequestBody CreateBranchReq req) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        browseService.createBranch(repo, req.name(), req.fromRef());
+        return Result.ok();
+    }
+
+    @DeleteMapping("/branches/{name}")
+    @RequireRepoRole(RepoRole.DEVELOPER)
+    @OpLog(action = "DELETE_BRANCH", repoIdParam = "repoId")
+    public Result<Void> deleteBranch(@PathVariable Long repoId, @PathVariable String name) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        browseService.deleteBranch(repo, name);
+        return Result.ok();
+    }
+
+    // ---------- 标签 ----------
+
+    @Anonymous
+    @GetMapping("/tags")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<List<TagInfo>> tags(@PathVariable Long repoId) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        return Result.ok(browseService.listTags(repo));
+    }
+
+    @PostMapping("/tags")
+    @RequireRepoRole(RepoRole.DEVELOPER)
+    @OpLog(action = "CREATE_TAG", repoIdParam = "repoId")
+    public Result<Void> createTag(@PathVariable Long repoId, @Valid @RequestBody CreateTagReq req) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        browseService.createTag(repo, req.name(), req.fromRef());
+        return Result.ok();
+    }
+
+    @DeleteMapping("/tags/{name}")
+    @RequireRepoRole(RepoRole.DEVELOPER)
+    @OpLog(action = "DELETE_TAG", repoIdParam = "repoId")
+    public Result<Void> deleteTag(@PathVariable Long repoId, @PathVariable String name) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        browseService.deleteTag(repo, name);
+        return Result.ok();
+    }
+}

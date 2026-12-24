@@ -1,0 +1,21 @@
+# 依赖与构建产物
+frontend/node_modules/
+frontend/dist/
+backend/target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 运行时数据（Git 裸仓库存储，启动后自动创建）
+data/repos/
+
+# 本地工具（Maven 安装包不入库，保留镜像配置 settings.xml）
+tools/apache-maven-3.9.9/
+
+# 日志与系统文件
+*.log
+logs/
+.DS_Store
+Thumbs.db
