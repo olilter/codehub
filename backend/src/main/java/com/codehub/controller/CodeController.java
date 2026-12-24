@@ -106,10 +106,11 @@ public class CodeController {
         return Result.ok();
     }
 
-    @DeleteMapping("/branches/{name}")
+    // 分支名可能含斜杠（feature/xxx），编码后 Tomcat 拒绝路径中的 %2F，故用查询参数传递
+    @DeleteMapping("/branches")
     @RequireRepoRole(RepoRole.DEVELOPER)
     @OpLog(action = "DELETE_BRANCH", repoIdParam = "repoId")
-    public Result<Void> deleteBranch(@PathVariable Long repoId, @PathVariable String name) {
+    public Result<Void> deleteBranch(@PathVariable Long repoId, @RequestParam String name) {
         Repo repo = permissionService.getRepoOrThrow(repoId);
         browseService.deleteBranch(repo, name);
         return Result.ok();
@@ -134,10 +135,10 @@ public class CodeController {
         return Result.ok();
     }
 
-    @DeleteMapping("/tags/{name}")
+    @DeleteMapping("/tags")
     @RequireRepoRole(RepoRole.DEVELOPER)
     @OpLog(action = "DELETE_TAG", repoIdParam = "repoId")
-    public Result<Void> deleteTag(@PathVariable Long repoId, @PathVariable String name) {
+    public Result<Void> deleteTag(@PathVariable Long repoId, @RequestParam String name) {
         Repo repo = permissionService.getRepoOrThrow(repoId);
         browseService.deleteTag(repo, name);
         return Result.ok();
