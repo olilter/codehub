@@ -1,6 +1,6 @@
 # CodeHub 项目指令（AGENTS.md）
 
-> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-23。
+> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-24。
 > 与用户交流使用中文。修改代码前先核对第五节"已踩过的坑"，避免重复犯错。
 
 ## 一、项目背景
@@ -21,6 +21,7 @@
   - Node 24 + npm（前端依赖用 npmmirror 镜像安装）
   - IDEA 2025.2.3：`E:\IntelliJ IDEA 2025.2.3`（机器上另有 OpenJDK 25，**本项目必须用 JDK 17**）
 - **目录**：`backend/`（Spring Boot）、`frontend/`（Vue）、`data/repos/`（Git 裸仓库存储）、`tools/`（Maven+镜像配置）
+- **GitHub 远程仓库**：https://github.com/olilter/codehub.git（main 分支，已关联 origin）。本仓库 git 身份：olilter / olilter@users.noreply.github.com（全局也已配置）。`.gitignore` 排除 node_modules/target/dist/.idea/data/repos/Maven 安装包。改完代码 commit + push 即可同步；普通 push 只追加不覆盖历史
 
 ## 三、启动方式
 
@@ -36,7 +37,7 @@ npm run dev
 - IDEA 启动：打开 `E:\IDEA\codehub\backend`，SDK 选 17，运行 `CodeHubApplication`；working directory 保持 backend 默认值（仓库路径是相对路径 `../data/repos`）
 - 访问 http://localhost:5173
 - **测试账号**：alice / alice123（demo 仓库拥有者）、bob / bob12345（开发者）
-- 演示数据：仓库 `alice/demo`（repoId=1），含已合并 PR#1（带行级评论）、冲突 PR#3（feature/conflict2 → master，合并被 409 拒绝）
+- 演示数据：仓库 `alice/demo`（repoId=1），含已合并 PR#1（带行级评论）、冲突 PR#3（feature/conflict2 → master，合并被 409 拒绝）；另有用户练手仓库 `alice/test1`（用户亲手 clone/push 验证过 Smart HTTP，bob 已加为开发者）
 
 ## 四、已完成功能（全部实测通过）
 
@@ -56,8 +57,9 @@ npm run dev
 | 操作日志 | @OpLog 注解 + OpLogAspect 切面自动记录 |
 | 统计看板 | 近30天提交趋势折线图 + PR 状态饼图（ECharts 已暗色适配） |
 | 站内通知 | PR/Issue 事件通知 + 未读角标（30s 轮询），列表+已读 |
+| 新手指引（2026-12-24 新增） | `/guide` 页（Guide.vue，匿名可访问）：10 步交互式 SVG 提交图动画（建仓→分支→PR→评审→合并）、冲突可视化+四步解决、8 步可复制命令操作指引、可点击 PR 状态机图（与 PrService 真实流转一致）、12 术语大白话速查、四角色权限卡。入口：顶栏常驻链接、工作台可关闭横幅（localStorage: codehub_guide_dismissed）、PrCreate/CodeView 上下文帮助链接 |
 
-**前端页面**：登录/注册、工作台（统计卡+仓库卡片网格）、建仓、仓库布局（9 个图标标签页）、代码浏览（高亮）、提交历史/详情、分支标签、PR 列表/发起/详情（讨论+Diff+时间线）、Issue 列表/详情、成员、统计、日志、设置、通知。
+**前端页面**：登录/注册、工作台（统计卡+仓库卡片网格）、建仓、仓库布局（9 个图标标签页）、代码浏览（高亮）、提交历史/详情、分支标签、PR 列表/发起/详情（讨论+Diff+时间线）、Issue 列表/详情、成员、统计、日志、设置、通知、新手指引。
 
 ## 五、已踩过的坑（重要）
 
@@ -68,6 +70,8 @@ npm run dev
 5. **Git Bash 中文 curl**：Windows 终端按 GBK 发送中文导致 JSON 解析失败 → 用 UTF-8 文件 `--data-binary @file.json`
 6. **已合并 PR 的 diff**：分支合入后直接对比为空 → 改为 diffCommit(mergeSha)
 7. **robocopy 在 Git Bash**：需加 `MSYS_NO_PATHCONV=1` 防止路径转义
+8. **带斜杠分支名删除 400**（2026-12-24 已修复）：`feature/xxx` 经 encodeURIComponent 变成 `%2F` 拼进 URL 路径，Tomcat 默认拒绝路径中的编码斜杠 → 删除分支/标签接口改为查询参数 `DELETE /code/branches?name=...`（CodeController），前端用 `api.delete(url, { params: { name } })`（BranchesView）。**新增接口时凡是分支名/标签名一律走查询参数或请求体，勿放 URL 路径**
+9. **PowerShell `echo >` 写文件是 UTF-16**：含空字节被 git 当二进制（commit 显示 0 insertions，平台显示"二进制文件"）→ 用 `"内容" | Out-File -Encoding utf8 文件名`
 
 ## 六、前端设计风格
 
@@ -86,6 +90,7 @@ npm run dev
 - 权限核心：`backend/.../security/PermissionService.java`、`RepoRoleAspect.java`
 - 前端 Diff 渲染：`frontend/src/components/DiffViewer.vue`
 - 前端 PR 详情：`frontend/src/views/repo/PrDetail.vue`
+- 新手指引页：`frontend/src/views/Guide.vue`（SVG 动画/状态机/术语表都在此单文件内）
 
 ## 八、待办 / 下一步
 
@@ -101,7 +106,7 @@ npm run dev
 
 ## 九、用户偏好
 
-- 中文交流；用户是本科生，Git 基础概念需要通俗解释
+- 中文交流；用户是本科生，Git 基础概念需要通俗解释（2026-12-24 已亲手走完 clone→分支→commit→push 全流程，理解提交/分支/标签/远程概念，可引入 PR 协作等进阶话题）
 - 操作风格：用户常说"你来操作吧"，期望直接动手而非只给指引
 - 服务管理：用户会要求"运行项目"/"停止"，用后台任务启动前后端，停止后确认端口释放
 - 项目只保留 E:\IDEA\codehub 一份
