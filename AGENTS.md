@@ -1,6 +1,6 @@
 # CodeHub 项目指令（AGENTS.md）
 
-> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-24。
+> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-25。
 > 与用户交流使用中文。修改代码前先核对第五节"已踩过的坑"，避免重复犯错。
 
 ## 一、项目背景
@@ -37,7 +37,7 @@ npm run dev
 - IDEA 启动：打开 `E:\IDEA\codehub\backend`，SDK 选 17，运行 `CodeHubApplication`；working directory 保持 backend 默认值（仓库路径是相对路径 `../data/repos`）
 - 访问 http://localhost:5173
 - **测试账号**：alice / alice123（demo 仓库拥有者）、bob / bob12345（开发者）
-- 演示数据：仓库 `alice/demo`（repoId=1），含已合并 PR#1（带行级评论）、冲突 PR#3（feature/conflict2 → master，合并被 409 拒绝）；另有用户练手仓库 `alice/test1`（用户亲手 clone/push 验证过 Smart HTTP，bob 已加为开发者）
+- 演示数据：仓库 `alice/demo`（repoId=1），含已合并 PR#1（带行级评论）、冲突 PR#3（feature/conflict2 → master，合并被 409 拒绝；**feature/conflict2 分支已被用户删除**，PR#3 记录仍在）；标签 `v1.0.0`（指向 master）；用户练手新建的分支 `300`（=master HEAD）、`feature/3`（=feature/hello HEAD）。另有用户练手仓库 `alice/test1`（用户亲手 clone/push 验证过 Smart HTTP，bob 已加为开发者）。用户的 demo 本地克隆在 `E:\IDEA\practice\demo`（练习用，不属于本项目）
 
 ## 四、已完成功能（全部实测通过）
 
@@ -58,6 +58,7 @@ npm run dev
 | 统计看板 | 近30天提交趋势折线图 + PR 状态饼图（ECharts 已暗色适配） |
 | 站内通知 | PR/Issue 事件通知 + 未读角标（30s 轮询），列表+已读 |
 | 新手指引（2026-12-24 新增） | `/guide` 页（Guide.vue，匿名可访问）：10 步交互式 SVG 提交图动画（建仓→分支→PR→评审→合并）、冲突可视化+四步解决、8 步可复制命令操作指引、可点击 PR 状态机图（与 PrService 真实流转一致）、12 术语大白话速查、四角色权限卡。入口：顶栏常驻链接、工作台可关闭横幅（localStorage: codehub_guide_dismissed）、PrCreate/CodeView 上下文帮助链接 |
+| **提交图谱/星图视图**（2026-12-25 新增，代码在 `feature/commit-graph` 分支） | 后端 `GET /code/graph?limit=`（GitBrowseService.listGraph：从所有分支头+标签 peel 后的提交 markStart，RevWalk TOPO+COMMIT_TIME_DESC 遍历，返回 commits(含 parentShas)/branches/tags/truncated，limit 20~500）。前端 `components/CommitGraph.vue`：横向泳道布局（最旧在左、最新在右，默认分支预留 0 号泳道），泳道分配算法=按"下一预期 sha"占道、多道汇聚时清空多余道；恒星节点=白热核心+水平衍射芒(spikeH)+湍流置换星云壳(feTurbulence+feDisplacementMap，所有分支 HEAD 和标签都有)；连线=多股光丝束(4 股不同流速/偏移/dash 节奏, pathLength=100 归一化)+柔光晕+SMIL animateMotion 飞驰火星；**亮度层级：默认分支主线 > 特性分支，节点三档（默认HEAD/标签 > 其他HEAD/合并 > 普通）**；Canvas 星空背景+流星；支持鼠标拖动平移(pointer capture，拖动>4px 不触发点击)、悬停恒星在**底部固定信息条**显示提交详情（不遮挡星图）。BranchesView 顶部"列表视图/星图视图"切换（el-radio-button），星图模式下新建分支/标签后 `graphKey++` 重载。提交>60 条边时自动降级为 2 股光丝+关火星 |
 
 **前端页面**：登录/注册、工作台（统计卡+仓库卡片网格）、建仓、仓库布局（9 个图标标签页）、代码浏览（高亮）、提交历史/详情、分支标签、PR 列表/发起/详情（讨论+Diff+时间线）、Issue 列表/详情、成员、统计、日志、设置、通知、新手指引。
 
@@ -72,6 +73,11 @@ npm run dev
 7. **robocopy 在 Git Bash**：需加 `MSYS_NO_PATHCONV=1` 防止路径转义
 8. **带斜杠分支名删除 400**（2026-12-24 已修复）：`feature/xxx` 经 encodeURIComponent 变成 `%2F` 拼进 URL 路径，Tomcat 默认拒绝路径中的编码斜杠 → 删除分支/标签接口改为查询参数 `DELETE /code/branches?name=...`（CodeController），前端用 `api.delete(url, { params: { name } })`（BranchesView）。**新增接口时凡是分支名/标签名一律走查询参数或请求体，勿放 URL 路径**
 9. **PowerShell `echo >` 写文件是 UTF-16**：含空字节被 git 当二进制（commit 显示 0 insertions，平台显示"二进制文件"）→ 用 `"内容" | Out-File -Encoding utf8 文件名`
+10. **SVG 内 group 与外层 HTML 容器同名 class**（2026-12-25）：星云壳 `<g class="cg-shell">` 的旋转动画和容器 `div.cg-shell` 冲突，导致整张卡片 46 秒转一圈 → SVG 内元素 class 必须与外层容器区分（已改 `cg-nebshell`）；scoped 样式对 SVG 和 HTML 元素一视同仁
+11. **内置浏览器面板隐藏时**：`tab.screenshot` 报 NATIVE_BROWSER_VIEWPORT_UNAVAILABLE，需用户打开 Browser 面板；且隐藏状态下 `getComputedStyle` 采样 CSS 动画值不会变化（渲染暂停），**不是动画失效**，别误判为 bug 去改代码
+12. **后台任务默认 10 分钟超时**：`run_in_background` 启动前后端时不传 timeout 会在 10 分钟后被停掉 → 启动服务时显式传 `timeout: 7200000`
+13. **Element Plus 单选按钮原生 input 被样式层盖住**：ax.click 报 "Element is covered"，ax 点 StaticText 报 scrollIntoView 错 → 用 evaluateScript 触发 `label.querySelector('input').click()`
+14. **平台新建分支不会让星图长出新枝**：分支只是指向提交的指针，没有新 commit 就没有新节点，只会在对应恒星上多一个徽章——这是 Git 提交图的标准行为，向用户解释即可，不是 bug。用户要看到分叉需在新分支上 commit + push
 
 ## 六、前端设计风格
 
@@ -79,6 +85,7 @@ npm run dev
 - **暗色主题**：底 `#0b0e14`、卡片 `#131722`、边框 `#1f2633`、文字 `#e6edf3`；靛蓝→青渐变点缀（`#6366f1 → #22d3ee`）
 - Element Plus 官方 dark css-vars + `html.dark`；Diff 用 GitHub Dark 配色；代码高亮 github-dark；ECharts 暗色适配
 - 设计变量集中在 `frontend/src/style.css`；头像组件 `components/Avatar.vue`（用户名哈希着色）
+- **星图视图专属风格**（CommitGraph.vue 内 scoped）：深空底 `#05070f`+星云径向渐变+Canvas 星空/流星；连线配色第一泳道电光蓝 `#38bdf8`、第二泳道熔岩橙 `#fb923c`（参考用户提供的"能量涌动"蓝橙对比图）；恒星节点参考真实恒星照片（白热核+水平衍射芒+纤维星云壳）。**用户对视觉要求高，会直接给参考图，必须对照参考图逐项落实并截图确认**
 
 ## 七、关键文件索引
 
@@ -91,6 +98,8 @@ npm run dev
 - 前端 Diff 渲染：`frontend/src/components/DiffViewer.vue`
 - 前端 PR 详情：`frontend/src/views/repo/PrDetail.vue`
 - 新手指引页：`frontend/src/views/Guide.vue`（SVG 动画/状态机/术语表都在此单文件内）
+- 提交图谱接口：`backend/.../service/GitBrowseService.java` 的 `listGraph` + `CodeController` 的 `GET /code/graph`
+- 星图组件：`frontend/src/components/CommitGraph.vue`（泳道布局/恒星/光丝/拖动/详情条全在此单文件内）；入口切换在 `frontend/src/views/repo/BranchesView.vue`
 
 ## 八、待办 / 下一步
 
@@ -103,10 +112,13 @@ npm run dev
 4. **答辩演示线**：建仓 → git push → 发 PR → 行级评论 → 审核 → 合并（冲突 PR 演示拒绝）
 5. 可选项（未做，勿擅自加）：WebSocket 实时通知、fork、代码搜索、SSH 协议
 6. 用户可能需要：运行视频录制、需求分析/系统设计/测试报告文档
+7. **星图功能待提交**：代码在本地分支 `feature/commit-graph`（基于 main 902847d），**尚未 commit，也未合并到 main / push 到 GitHub**。涉及文件：`BrowseDtos.java`、`GitBrowseService.java`、`CodeController.java`、`CommitGraph.vue`（新增）、`BranchesView.vue`、`AGENTS.md`。用户确认效果满意后再提交；合并 main 并 push 需用户明确要求
+8. **论文素材可加**：提交图谱的泳道分配算法 + RevWalk 多起点拓扑遍历，是"Git 语义 Web 化"的又一例证，可写进系统设计章节
 
 ## 九、用户偏好
 
-- 中文交流；用户是本科生，Git 基础概念需要通俗解释（2026-12-24 已亲手走完 clone→分支→commit→push 全流程，理解提交/分支/标签/远程概念，可引入 PR 协作等进阶话题）
-- 操作风格：用户常说"你来操作吧"，期望直接动手而非只给指引
-- 服务管理：用户会要求"运行项目"/"停止"，用后台任务启动前后端，停止后确认端口释放
+- 中文交流；用户是本科生，Git 基础概念需要通俗解释（2026-12-24 已亲手走完 clone→分支→commit→push 全流程；2026-12-25 已理解"分支是指针""commit 与 push 的区别""工作区/本地仓库/远程仓库"三区域模型，正在系统学习 Git 终端命令）
+- **Git 终端操作用户要自己动手学**：涉及 clone/commit/push 等操作时给可复制的命令清单和逐步说明，让用户自己在终端执行，不要替用户操作；Git 概念问题用类比+表格解释
+- 操作风格：平台代码改动用户常说"你来操作吧"，期望直接动手而非只给指引
+- 服务管理：用户会要求"全部启动"/"全部停止"，用后台任务启动前后端（显式传长 timeout），停止后确认端口释放
 - 项目只保留 E:\IDEA\codehub 一份

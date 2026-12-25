@@ -16,4 +16,7 @@ public class BrowseDtos {
     public record BranchInfo(String name, String sha, boolean isDefault) {}
 
     public record TagInfo(String name, String sha, String message) {}
+
+    public record CommitGraph(List<CommitInfo> commits, List<BranchInfo> branches,
+                              List<TagInfo> tags, boolean truncated) {}
 }

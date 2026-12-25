@@ -71,6 +71,15 @@ public class CodeController {
     }
 
     @Anonymous
+    @GetMapping("/graph")
+    @RequireRepoRole(RepoRole.GUEST)
+    public Result<CommitGraph> graph(@PathVariable Long repoId,
+                                     @RequestParam(defaultValue = "200") int limit) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        return Result.ok(browseService.listGraph(repo, Math.max(20, Math.min(limit, 500))));
+    }
+
+    @Anonymous
     @GetMapping("/commits/{sha}/diff")
     @RequireRepoRole(RepoRole.GUEST)
     public Result<DiffResult> commitDiff(@PathVariable Long repoId, @PathVariable String sha) {

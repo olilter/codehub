@@ -7,7 +7,9 @@ import com.codehub.entity.Repo;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevObject;
 import org.eclipse.jgit.revwalk.RevSort;
+import org.eclipse.jgit.revwalk.RevTag;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
@@ -152,6 +154,43 @@ public class GitBrowseService {
         } catch (IOException | IllegalArgumentException e) {
             throw new BizException(404, "提交不存在: " + sha);
         }
+    }
+
+    /** 提交图谱：从所有分支与标签头出发遍历全仓库历史，供前端绘制提交树 */
+    public CommitGraph listGraph(Repo repo, int limit) {
+        List<CommitInfo> commits = new ArrayList<>();
+        boolean truncated = false;
+        try (Repository repository = open(repo); RevWalk rw = new RevWalk(repository)) {
+            List<ObjectId> starts = new ArrayList<>();
+            for (Ref ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS)) {
+                starts.add(ref.getObjectId());
+            }
+            for (Ref ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_TAGS)) {
+                starts.add(ref.getPeeledObjectId() != null ? ref.getPeeledObjectId() : ref.getObjectId());
+            }
+            for (ObjectId id : starts) {
+                RevObject obj = rw.parseAny(id);
+                while (obj instanceof RevTag tag) {
+                    obj = rw.parseAny(tag.getObject().getId());
+                }
+                if (obj instanceof RevCommit c) {
+                    rw.markStart(c);
+                }
+            }
+            rw.sort(RevSort.TOPO);
+            rw.sort(RevSort.COMMIT_TIME_DESC);
+            int taken = 0;
+            for (RevCommit c : rw) {
+                if (taken++ >= limit) {
+                    truncated = true;
+                    break;
+                }
+                commits.add(toCommitInfo(c));
+            }
+        } catch (IOException e) {
+            throw new BizException(500, "读取提交图谱失败: " + e.getMessage());
+        }
+        return new CommitGraph(commits, listBranches(repo), listTags(repo), truncated);
     }
 
     public List<BranchInfo> listBranches(Repo repo) {
