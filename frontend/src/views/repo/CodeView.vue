@@ -25,7 +25,7 @@
         <el-table-column label="名称" min-width="300">
           <template #default="{ row }">
             <span style="cursor:pointer">
-              <el-icon style="vertical-align:-2px"><folder v-if="row.type==='dir'" /><document v-else /></el-icon>
+              <el-icon style="vertical-align:-2px"><Folder v-if="row.type==='dir'" /><File v-else /></el-icon>
               {{ row.name }}
             </span>
           </template>
@@ -51,7 +51,8 @@
 
 <script setup>
 import { computed, inject, onMounted, ref, watch } from 'vue'
-import { Folder, Document } from '@element-plus/icons-vue'
+import Folder from '~icons/lucide/folder'
+import File from '~icons/lucide/file'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github-dark.css'
 import api from '../../api'

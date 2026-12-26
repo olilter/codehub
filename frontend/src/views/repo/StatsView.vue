@@ -1,16 +1,16 @@
 <template>
   <div v-loading="!stats">
     <template v-if="stats">
-      <el-row :gutter="16">
-        <el-col :span="6"><div class="card"><el-statistic title="总提交数" :value="stats.totalCommits" /></div></el-col>
-        <el-col :span="6"><div class="card"><el-statistic title="贡献者" :value="stats.authorCount" /></div></el-col>
-        <el-col :span="6"><div class="card"><el-statistic title="分支 / 标签" :value="`${stats.branchCount} / ${stats.tagCount}`" /></div></el-col>
-        <el-col :span="6"><div class="card"><el-statistic title="打开的任务" :value="stats.openIssues" /></div></el-col>
-      </el-row>
-      <el-row :gutter="16">
-        <el-col :span="14"><div class="card"><h4 style="margin-top:0">近30天提交趋势</h4><div ref="trendEl" style="height:280px"></div></div></el-col>
-        <el-col :span="10"><div class="card"><h4 style="margin-top:0">PR 评审情况</h4><div ref="prEl" style="height:280px"></div></div></el-col>
-      </el-row>
+      <div class="stat-strip">
+        <div class="stat-item"><div><div class="stat-num">{{ stats.totalCommits }}</div><div class="stat-label">总提交数</div></div></div>
+        <div class="stat-item"><div><div class="stat-num">{{ stats.authorCount }}</div><div class="stat-label">贡献者</div></div></div>
+        <div class="stat-item"><div><div class="stat-num">{{ stats.branchCount }} / {{ stats.tagCount }}</div><div class="stat-label">分支 / 标签</div></div></div>
+        <div class="stat-item"><div><div class="stat-num">{{ stats.openIssues }}</div><div class="stat-label">打开的任务</div></div></div>
+      </div>
+      <div class="chart-grid">
+        <div><h4 class="chart-title">近30天提交趋势</h4><div ref="trendEl" style="height:280px"></div></div>
+        <div><h4 class="chart-title">PR 评审情况</h4><div ref="prEl" style="height:280px"></div></div>
+      </div>
     </template>
   </div>
 </template>
@@ -58,7 +58,7 @@ onMounted(async () => {
     legend: { bottom: 0, textStyle: { color: '#8b949e' } },
     series: [{
       type: 'pie', radius: ['40%', '68%'],
-      itemStyle: { borderColor: '#131722', borderWidth: 2 },
+      itemStyle: { borderColor: '#0b0e14', borderWidth: 2 },
       data: Object.entries(stats.value.prStatus).map(([k, v]) => ({ name: prLabel[k], value: v })),
       label: { formatter: '{b}: {c}', color: '#8b949e' }
     }]
@@ -66,3 +66,9 @@ onMounted(async () => {
   window.addEventListener('resize', () => { trend.resize(); pr.resize() })
 })
 </script>
+
+<style scoped>
+.chart-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; }
+.chart-title { margin: 0 0 12px; }
+@media (max-width: 900px) { .chart-grid { grid-template-columns: 1fr; } }
+</style>

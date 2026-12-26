@@ -32,8 +32,12 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 
 .page { max-width: 1140px; margin: 0 auto; padding: 28px 16px 56px; }
 .card {
-  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow);
+  background:
+    radial-gradient(140% 70% at 50% -30%, rgba(99, 102, 241, .07), transparent 60%),
+    linear-gradient(180deg, #171c2a, #12161f);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 20px; margin-bottom: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px rgba(0, 0, 0, .22);
 }
 .muted { color: var(--muted); font-size: 13px; }
 .mono { font-family: Consolas, "Courier New", monospace; }
@@ -43,24 +47,37 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
 .page-head h2 { margin: 0; font-size: 22px; }
 
-/* 统计卡片 */
-.stat-card { text-align: left; transition: border-color .2s; }
-.stat-card:hover { border-color: var(--border-bright); }
-.stat-card .stat-num { font-size: 28px; font-weight: 700; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
-.stat-card .stat-label { color: var(--muted); font-size: 13px; margin-top: 4px; }
-.stat-card .stat-icon {
-  width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
-  font-size: 20px; margin-bottom: 10px;
+/* 数据展示条：纯数据展示，不做卡片外观，避免与可点击卡片混淆 */
+.stat-strip { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 20px; }
+.stat-item { display: flex; align-items: center; gap: 12px; padding: 4px 18px; border-left: 1px solid var(--border); min-width: 0; }
+.stat-item:first-child { border-left: none; padding-left: 0; }
+.stat-num { font-size: 26px; font-weight: 700; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat-label { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.stat-icon {
+  width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  font-size: 19px; flex-shrink: 0;
+}
+@media (max-width: 720px) {
+  .stat-strip { grid-template-columns: repeat(2, 1fr); row-gap: 16px; }
+  .stat-item:nth-child(odd) { border-left: none; padding-left: 0; }
 }
 
 /* 仓库卡片 */
 .repo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .repo-card {
-  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 18px; box-shadow: var(--shadow); transition: box-shadow .25s, transform .25s, border-color .25s, background .25s;
+  background:
+    radial-gradient(140% 70% at 50% -30%, rgba(99, 102, 241, .07), transparent 60%),
+    linear-gradient(180deg, #171c2a, #12161f);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 1px 2px rgba(0, 0, 0, .4), 0 6px 20px rgba(0, 0, 0, .2);
+  transition: box-shadow .25s, transform .25s, border-color .25s;
   display: flex; flex-direction: column; gap: 10px; cursor: pointer;
 }
-.repo-card:hover { box-shadow: var(--shadow-hover); transform: translateY(-2px); border-color: #3b4a6b; background: var(--card-hover); }
+.repo-card:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), var(--shadow-hover), 0 0 0 1px rgba(99, 102, 241, .16), 0 0 26px rgba(99, 102, 241, .12);
+  transform: translateY(-2px); border-color: #3d4a68;
+}
 .repo-card .repo-name { font-weight: 600; font-size: 15px; color: var(--primary-bright); }
 .repo-card .repo-desc { color: var(--muted); font-size: 13px; min-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo-card .repo-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
@@ -72,12 +89,59 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 }
 
 /* Element Plus 暗色细节 */
-.el-button { border-radius: 8px; }
-.el-button--primary {
-  --el-button-bg-color: #6366f1; --el-button-border-color: #6366f1;
-  --el-button-hover-bg-color: #818cf8; --el-button-hover-border-color: #818cf8;
-  --el-button-active-bg-color: #4f46e5; --el-button-active-border-color: #4f46e5;
+.el-button {
+  border-radius: 8px;
+  transition: box-shadow .25s ease, border-color .25s ease, background-color .25s ease, color .25s ease;
 }
+/* 次要按钮：GitHub Dark 式深灰面 + 亮边框（主流代码托管平台配色） */
+.el-button--default {
+  --el-button-bg-color: #1a2030; --el-button-border-color: #2c3547; --el-button-text-color: #dbe2ea;
+  --el-button-hover-bg-color: #222a3d; --el-button-hover-border-color: #3b4a6b; --el-button-hover-text-color: #fff;
+  --el-button-active-bg-color: #171c2a; --el-button-active-border-color: #3b4a6b;
+}
+/* 悬停微光：从边框向外衍生的柔光，提示可点击（文字/链接按钮除外） */
+.el-button:not(.is-text):not(.is-link):not(.is-disabled):hover {
+  border-color: rgba(129, 140, 248, .55);
+  box-shadow: 0 0 0 1px rgba(129, 140, 248, .16), 0 0 12px rgba(99, 102, 241, .18), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+/* 主按钮：Linear 式靛蓝 + 顶部内高光（bevel），克制不刺眼 */
+.el-button--primary {
+  --el-button-bg-color: #5e6ad2; --el-button-border-color: #6f79dd;
+  --el-button-hover-bg-color: #6b74e0; --el-button-hover-border-color: #7f88e5;
+  --el-button-active-bg-color: #535cc4; --el-button-active-border-color: #535cc4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .35);
+}
+.el-button--primary:not(.is-text):not(.is-link):not(.is-disabled):hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 0 1px rgba(129, 140, 248, .28), 0 0 16px rgba(94, 106, 210, .35);
+}
+/* 成功/合并：GitHub 绿 */
+.el-button--success {
+  --el-button-bg-color: #238636; --el-button-border-color: #2ea043;
+  --el-button-hover-bg-color: #2ea043; --el-button-hover-border-color: #3fb950;
+  --el-button-active-bg-color: #1f7a30; --el-button-active-border-color: #238636;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 1px 2px rgba(0, 0, 0, .35);
+}
+.el-button--success:not(.is-text):not(.is-link):not(.is-disabled):hover {
+  border-color: #3fb950;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 0 1px rgba(63, 185, 80, .22), 0 0 14px rgba(46, 160, 67, .3);
+}
+.el-button--warning:not(.is-text):not(.is-link):not(.is-disabled):hover {
+  border-color: rgba(251, 191, 36, .65);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, .2), 0 0 14px rgba(251, 191, 36, .25);
+}
+/* 危险：GitHub 红 */
+.el-button--danger {
+  --el-button-bg-color: #da3633; --el-button-border-color: #e5484d;
+  --el-button-hover-bg-color: #e5484d; --el-button-hover-border-color: #f85149;
+  --el-button-active-bg-color: #c62f2c; --el-button-active-border-color: #da3633;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 1px 2px rgba(0, 0, 0, .35);
+}
+.el-button--danger:not(.is-text):not(.is-link):not(.is-disabled):hover {
+  border-color: #f85149;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 0 1px rgba(248, 81, 73, .22), 0 0 14px rgba(218, 54, 51, .3);
+}
+/* Lucide 数据内层 g 自带 stroke-width=2，会盖掉根节点设置，这里统一压到 1.75 */
+.el-icon svg [stroke-width] { stroke-width: 1.75; }
 .el-tag { border-radius: 6px; }
 .el-input__wrapper, .el-textarea__inner { border-radius: 8px; }
 .el-tabs__item { font-size: 14px; }
@@ -88,7 +152,6 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 .el-table th.el-table__cell { color: var(--muted); font-weight: 600; }
 .el-dialog { border-radius: 12px; border: 1px solid var(--border); }
 .el-card { border-radius: var(--radius); }
-.el-statistic__head { color: var(--muted); }
 .el-empty__description p { color: var(--muted); }
 .el-breadcrumb__inner, .el-breadcrumb__separator { color: var(--muted); }
 

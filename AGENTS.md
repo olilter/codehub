@@ -58,7 +58,7 @@ npm run dev
 | 统计看板 | 近30天提交趋势折线图 + PR 状态饼图（ECharts 已暗色适配） |
 | 站内通知 | PR/Issue 事件通知 + 未读角标（30s 轮询），列表+已读 |
 | 新手指引（2026-12-24 新增） | `/guide` 页（Guide.vue，匿名可访问）：10 步交互式 SVG 提交图动画（建仓→分支→PR→评审→合并）、冲突可视化+四步解决、8 步可复制命令操作指引、可点击 PR 状态机图（与 PrService 真实流转一致）、12 术语大白话速查、四角色权限卡。入口：顶栏常驻链接、工作台可关闭横幅（localStorage: codehub_guide_dismissed）、PrCreate/CodeView 上下文帮助链接 |
-| **提交图谱/星图视图**（2026-12-25 新增，代码在 `feature/commit-graph` 分支） | 后端 `GET /code/graph?limit=`（GitBrowseService.listGraph：从所有分支头+标签 peel 后的提交 markStart，RevWalk TOPO+COMMIT_TIME_DESC 遍历，返回 commits(含 parentShas)/branches/tags/truncated，limit 20~500）。前端 `components/CommitGraph.vue`：横向泳道布局（最旧在左、最新在右，默认分支预留 0 号泳道），泳道分配算法=按"下一预期 sha"占道、多道汇聚时清空多余道；恒星节点=白热核心+水平衍射芒(spikeH)+湍流置换星云壳(feTurbulence+feDisplacementMap，所有分支 HEAD 和标签都有)；连线=多股光丝束(4 股不同流速/偏移/dash 节奏, pathLength=100 归一化)+柔光晕+SMIL animateMotion 飞驰火星；**亮度层级：默认分支主线 > 特性分支，节点三档（默认HEAD/标签 > 其他HEAD/合并 > 普通）**；Canvas 星空背景+流星；支持鼠标拖动平移(pointer capture，拖动>4px 不触发点击)、悬停恒星在**底部固定信息条**显示提交详情（不遮挡星图）。BranchesView 顶部"列表视图/星图视图"切换（el-radio-button），星图模式下新建分支/标签后 `graphKey++` 重载。提交>60 条边时自动降级为 2 股光丝+关火星 |
+| **提交图谱/星图视图**（2026-12-25 新增，已合并 main） | 后端 `GET /code/graph?limit=`（GitBrowseService.listGraph：从所有分支头+标签 peel 后的提交 markStart，RevWalk TOPO+COMMIT_TIME_DESC 遍历，返回 commits(含 parentShas)/branches/tags/truncated，limit 20~500）。前端 `components/CommitGraph.vue`：横向泳道布局（最旧在左、最新在右，默认分支预留 0 号泳道），泳道分配算法=按"下一预期 sha"占道、多道汇聚时清空多余道；恒星节点=白热核心+水平衍射芒(spikeH)+湍流置换星云壳(feTurbulence+feDisplacementMap，所有分支 HEAD 和标签都有)；连线=多股光丝束(4 股不同流速/偏移/dash 节奏, pathLength=100 归一化)+柔光晕+SMIL animateMotion 飞驰火星；**亮度层级：默认分支主线 > 特性分支，节点三档（默认HEAD/标签 > 其他HEAD/合并 > 普通）**；Canvas 星空背景+流星；支持鼠标拖动平移(pointer capture，拖动>4px 不触发点击)、悬停恒星在**底部固定信息条**显示提交详情（不遮挡星图）。BranchesView 顶部"列表视图/星图视图"切换（el-radio-button），星图模式下新建分支/标签后 `graphKey++` 重载。提交>60 条边时自动降级为 2 股光丝+关火星。**这是唯一保留的宇宙主题可视化**（用户亲手合并认可）；同日尝试扩展到 PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱，被用户整体否决并回退，见第八节 |
 
 **前端页面**：登录/注册、工作台（统计卡+仓库卡片网格）、建仓、仓库布局（9 个图标标签页）、代码浏览（高亮）、提交历史/详情、分支标签、PR 列表/发起/详情（讨论+Diff+时间线）、Issue 列表/详情、成员、统计、日志、设置、通知、新手指引。
 
@@ -78,6 +78,8 @@ npm run dev
 12. **后台任务默认 10 分钟超时**：`run_in_background` 启动前后端时不传 timeout 会在 10 分钟后被停掉 → 启动服务时显式传 `timeout: 7200000`
 13. **Element Plus 单选按钮原生 input 被样式层盖住**：ax.click 报 "Element is covered"，ax 点 StaticText 报 scrollIntoView 错 → 用 evaluateScript 触发 `label.querySelector('input').click()`
 14. **平台新建分支不会让星图长出新枝**：分支只是指向提交的指针，没有新 commit 就没有新节点，只会在对应恒星上多一个徽章——这是 Git 提交图的标准行为，向用户解释即可，不是 bug。用户要看到分叉需在新分支上 commit + push
+15. **Vue `v-for="k in N"` 从 1 数到 N**（2026-12-25）：用数字迭代当下标索引数组时 k=N 越界 undefined，整个组件渲染崩溃且只在特定条件暴露 → 遍历数组一律 `v-for="(item, k) in arr"`，别用数字迭代当下标
+16. **宇宙主题扩展被整体否决**（2026-12-25）：星图提交树用户认可，但把星座/星空主题扩展到首页、统计、PR、成员、通知、Diff 后被用户严厉否决（"一坨狗屎"），要求全部回退。**常规页面保持 Linear/Vercel 式克制专业风格，不要擅自加主题化装饰**；可视化创新只在用户明确点头的独立视图里做
 
 ## 六、前端设计风格
 
@@ -112,8 +114,9 @@ npm run dev
 4. **答辩演示线**：建仓 → git push → 发 PR → 行级评论 → 审核 → 合并（冲突 PR 演示拒绝）
 5. 可选项（未做，勿擅自加）：WebSocket 实时通知、fork、代码搜索、SSH 协议
 6. 用户可能需要：运行视频录制、需求分析/系统设计/测试报告文档
-7. **星图功能待提交**：代码在本地分支 `feature/commit-graph`（基于 main 902847d），**尚未 commit，也未合并到 main / push 到 GitHub**。涉及文件：`BrowseDtos.java`、`GitBrowseService.java`、`CodeController.java`、`CommitGraph.vue`（新增）、`BranchesView.vue`、`AGENTS.md`。用户确认效果满意后再提交；合并 main 并 push 需用户明确要求
+7. **代码状态**（2026-12-25 回退后）：星图功能在本地 main（5b53334，**未 push**，领先 origin/main 1 提交）。同日的"宇宙世界观"扩展可视化（PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱/列表整行可点/统一按钮内微光，含后端 collaboration 与 dashboard 明细接口）**已被用户要求全部回退**，前后端代码已 git restore 到 5b53334 状态，新增组件已删除。当前工作区仅 AGENTS.md 有改动。push 需用户明确要求；用户正在学 Git 终端操作，commit/merge 类操作优先给命令清单让用户自己执行
 8. **论文素材可加**：提交图谱的泳道分配算法 + RevWalk 多起点拓扑遍历，是"Git 语义 Web 化"的又一例证，可写进系统设计章节
+9. **用户反馈的交互直觉问题（回退时一并撤销，但问题本身仍值得记住）**：统计卡"看着能点但点不进去"、PR/Issue 列表只有标题能点。将来若重做，先问用户要不要，且保持朴素外观
 
 ## 九、用户偏好
 
@@ -121,4 +124,5 @@ npm run dev
 - **Git 终端操作用户要自己动手学**：涉及 clone/commit/push 等操作时给可复制的命令清单和逐步说明，让用户自己在终端执行，不要替用户操作；Git 概念问题用类比+表格解释
 - 操作风格：平台代码改动用户常说"你来操作吧"，期望直接动手而非只给指引
 - 服务管理：用户会要求"全部启动"/"全部停止"，用后台任务启动前后端（显式传长 timeout），停止后确认端口释放
+- **视觉偏好（2026-12-25 明确）**：常规页面要朴实、克制、专业（GitHub/Linear 系），命名直白不抽象，图表不浮夸；宇宙星空主题只保留在用户认可的星图提交树里，**不要扩展到其他页面**；看着能点的元素必须真的能点
 - 项目只保留 E:\IDEA\codehub 一份

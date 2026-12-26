@@ -3,13 +3,13 @@
     <header class="topbar">
       <div class="topbar-inner">
         <router-link to="/" class="logo">
-          <span class="logo-mark"><el-icon :size="16"><Connection /></el-icon></span>
+          <span class="logo-mark"><el-icon :size="16"><GitBranch /></el-icon></span>
           CodeHub
         </router-link>
         <span class="slogan">轻量级代码托管与代码评审平台</span>
         <div class="spacer"></div>
         <router-link to="/guide" class="guide-link">
-          <el-icon :size="15"><QuestionFilled /></el-icon>
+          <el-icon :size="15"><CircleHelp /></el-icon>
           <span>新手指引</span>
         </router-link>
         <template v-if="store.loggedIn">
@@ -25,7 +25,7 @@
             <span class="user-chip">
               <Avatar :name="store.user?.nickname || store.user?.username" :size="26" />
               <span class="user-name">{{ store.user?.nickname }}</span>
-              <el-icon :size="12"><arrow-down /></el-icon>
+              <el-icon :size="12"><ChevronDown /></el-icon>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
@@ -45,7 +45,11 @@
 <script setup>
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowDown, Connection, Bell, Plus, QuestionFilled } from '@element-plus/icons-vue'
+import ChevronDown from '~icons/lucide/chevron-down'
+import GitBranch from '~icons/lucide/git-branch'
+import Bell from '~icons/lucide/bell'
+import Plus from '~icons/lucide/plus'
+import CircleHelp from '~icons/lucide/circle-help'
 import { useUserStore } from './stores/user'
 import Avatar from './components/Avatar.vue'
 
@@ -72,8 +76,16 @@ onMounted(() => {
 .logo:hover { color: #fff; }
 .logo-mark {
   width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #6366f1, #22d3ee);
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 85% 115%, rgba(34, 211, 238, .5), transparent 55%),
+    linear-gradient(145deg, #828af8 0%, #6366f1 45%, #4640c9 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(0, 0, 0, .28),
+    0 0 0 1px rgba(255, 255, 255, .07), 0 2px 8px rgba(79, 70, 229, .45);
 }
+.logo-mark :deep(svg) { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
+.logo-mark :deep(svg [stroke-width]) { stroke-width: 2.2; }
 .slogan { color: #8b949e; font-size: 12px; }
 .notif-link { color: #8b949e; display: flex; align-items: center; padding: 4px; }
 .notif-link:hover { color: #fff; }

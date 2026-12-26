@@ -619,7 +619,7 @@ section { scroll-margin-top: 70px; }
 .guide-cta {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   border: 1px solid transparent; border-radius: var(--radius); padding: 22px 24px; margin-top: 20px;
-  background: linear-gradient(var(--card), var(--card)) padding-box, var(--gradient) border-box;
+  background: linear-gradient(180deg, #171c2a, #12161f) padding-box, var(--gradient) border-box;
 }
 .guide-cta b { font-size: 16px; }
 .guide-cta .muted { margin-top: 4px; }

@@ -2,7 +2,7 @@
   <div class="auth-wrap">
     <div class="auth-brand">
       <div class="brand-logo">
-        <el-icon :size="30"><Connection /></el-icon>
+        <el-icon :size="30"><GitBranch /></el-icon>
       </div>
       <h1>CodeHub</h1>
       <p>轻量级代码托管与代码评审平台</p>
@@ -44,7 +44,9 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Connection } from '@element-plus/icons-vue'
+import User from '~icons/lucide/user'
+import Lock from '~icons/lucide/lock'
+import GitBranch from '~icons/lucide/git-branch'
 import api from '../api'
 import { useUserStore } from '../stores/user'
 
@@ -86,18 +88,28 @@ async function doRegister() {
 }
 .auth-brand { color: #fff; max-width: 380px; }
 .brand-logo {
-  width: 56px; height: 56px; border-radius: 14px; background: linear-gradient(135deg, #6366f1, #22d3ee);
+  width: 56px; height: 56px; border-radius: 16px; color: #fff;
   display: flex; align-items: center; justify-content: center; margin-bottom: 18px;
-  box-shadow: 0 8px 32px rgba(99, 102, 241, .4);
+  background:
+    radial-gradient(120% 90% at 85% 115%, rgba(34, 211, 238, .5), transparent 55%),
+    linear-gradient(145deg, #828af8 0%, #6366f1 45%, #4640c9 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .28),
+    0 0 0 1px rgba(255, 255, 255, .08), 0 8px 32px rgba(79, 70, 229, .45);
 }
+.brand-logo :deep(svg) { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
+.brand-logo :deep(svg [stroke-width]) { stroke-width: 2; }
 .auth-brand h1 { margin: 0 0 8px; font-size: 36px; letter-spacing: .5px; }
 .auth-brand p { margin: 0 0 24px; font-size: 16px; opacity: .75; }
 .brand-points { list-style: none; padding: 0; margin: 0; }
 .brand-points li { padding: 7px 0 7px 24px; position: relative; opacity: .8; font-size: 14px; }
 .brand-points li::before { content: "✓"; position: absolute; left: 0; font-weight: 700; color: #22d3ee; }
 .auth-card {
-  width: 400px; background: rgba(19, 23, 34, .85); border: 1px solid #2c3547; border-radius: 14px;
-  padding: 28px 28px 18px; box-shadow: 0 24px 80px rgba(0, 0, 0, .55); backdrop-filter: blur(12px);
+  width: 400px; border: 1px solid #2c3547; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(23, 28, 42, .92), rgba(18, 22, 31, .92));
+  padding: 28px 28px 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 24px 80px rgba(0, 0, 0, .55);
+  backdrop-filter: blur(12px);
 }
 .auth-tip { text-align: center; margin-top: 14px; }
 </style>

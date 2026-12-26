@@ -27,16 +27,16 @@
 
       <el-tabs v-model="activeTab" class="repo-tabs" @tab-change="onTab">
         <el-tab-pane name="code"><template #label><span class="tab-label"><el-icon><Folder /></el-icon>代码</span></template></el-tab-pane>
-        <el-tab-pane name="commits"><template #label><span class="tab-label"><el-icon><Clock /></el-icon>提交</span></template></el-tab-pane>
-        <el-tab-pane name="branches"><template #label><span class="tab-label"><el-icon><Share /></el-icon>分支/标签</span></template></el-tab-pane>
+        <el-tab-pane name="commits"><template #label><span class="tab-label"><el-icon><History /></el-icon>提交</span></template></el-tab-pane>
+        <el-tab-pane name="branches"><template #label><span class="tab-label"><el-icon><GitBranch /></el-icon>分支/标签</span></template></el-tab-pane>
         <el-tab-pane name="prs">
-          <template #label><span class="tab-label"><el-icon><Promotion /></el-icon>合并请求 <el-badge v-if="openPrCount" :value="openPrCount" type="danger" /></span></template>
+          <template #label><span class="tab-label"><el-icon><GitPullRequest /></el-icon>合并请求 <el-badge v-if="openPrCount" :value="openPrCount" type="danger" /></span></template>
         </el-tab-pane>
-        <el-tab-pane name="issues"><template #label><span class="tab-label"><el-icon><Tickets /></el-icon>任务</span></template></el-tab-pane>
-        <el-tab-pane name="members"><template #label><span class="tab-label"><el-icon><User /></el-icon>成员</span></template></el-tab-pane>
-        <el-tab-pane name="stats"><template #label><span class="tab-label"><el-icon><TrendCharts /></el-icon>统计</span></template></el-tab-pane>
-        <el-tab-pane v-if="canAdmin" name="logs"><template #label><span class="tab-label"><el-icon><Document /></el-icon>日志</span></template></el-tab-pane>
-        <el-tab-pane v-if="canAdmin" name="settings"><template #label><span class="tab-label"><el-icon><Setting /></el-icon>设置</span></template></el-tab-pane>
+        <el-tab-pane name="issues"><template #label><span class="tab-label"><el-icon><CircleDot /></el-icon>任务</span></template></el-tab-pane>
+        <el-tab-pane name="members"><template #label><span class="tab-label"><el-icon><Users /></el-icon>成员</span></template></el-tab-pane>
+        <el-tab-pane name="stats"><template #label><span class="tab-label"><el-icon><ChartLine /></el-icon>统计</span></template></el-tab-pane>
+        <el-tab-pane v-if="canAdmin" name="logs"><template #label><span class="tab-label"><el-icon><ScrollText /></el-icon>日志</span></template></el-tab-pane>
+        <el-tab-pane v-if="canAdmin" name="settings"><template #label><span class="tab-label"><el-icon><Settings /></el-icon>设置</span></template></el-tab-pane>
       </el-tabs>
       <router-view />
     </template>
@@ -47,7 +47,16 @@
 import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Link, Folder, Clock, Share, Promotion, Tickets, User, TrendCharts, Document, Setting } from '@element-plus/icons-vue'
+import Link from '~icons/lucide/link'
+import Folder from '~icons/lucide/folder'
+import History from '~icons/lucide/history'
+import GitBranch from '~icons/lucide/git-branch'
+import GitPullRequest from '~icons/lucide/git-pull-request'
+import CircleDot from '~icons/lucide/circle-dot'
+import Users from '~icons/lucide/users'
+import ChartLine from '~icons/lucide/chart-line'
+import ScrollText from '~icons/lucide/scroll-text'
+import Settings from '~icons/lucide/settings'
 import api from '../api'
 import Avatar from '../components/Avatar.vue'
 
