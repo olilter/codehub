@@ -96,6 +96,7 @@ npm run dev
 22. **pointerdown 立即 setPointerCapture 会吞掉子元素 click**（2026-12-26 星图工作台真踩到）：捕获后 mouseup/click 重定向到捕获容器，恒星/标签的 @click 永不触发（容器外的图例却正常，极具迷惑性）→ **超过拖动阈值（4px）再捕获**，pointerup 用 hasPointerCapture 守卫释放。此 bug 曾让分支页星图的点击跳转也失效，一并修好
 23. **watch(ref(数组)) 默认浅监听**（2026-12-26）：push/splice 原地改数组不触发回调，详情永不加载且无报错 → 监听选中数组这类原地 mutate 的 ref 必须 `{ deep: true }`
 24. **内置浏览器 a11y 快照偶发漏掉 el-dialog footer/输入框**（2026-12-26）：DOM 里可见但快照无 ref，且同名 textbox 带 label 名（如 textbox "标题"）而非 placeholder → 匹配 ref 时别只按 placeholder 正则；拿不到 ref 可用键盘焦点链（Tab 到按钮+Enter）兜底
+25. **git push 报 `RPC failed; HTTP 502` + `send-pack: unexpected disconnect`**（2026-12-26 真踩到）：读操作（ls-remote/fetch）正常、只有 push 挂，增大 http.postBuffer、强制 HTTP/1.1 均无效 → **`git push --no-thin origin main` 一次成功**（thin pack 协商被网关掐断）。遇到同样报错先试 --no-thin，别反复裸重试
 
 ## 六、前端设计风格
 
@@ -135,7 +136,7 @@ npm run dev
 4. **答辩演示线**：建仓 → git push → 发 PR → 行级评论 → 审核 → 合并（冲突 PR 演示拒绝）
 5. 可选项（未做，勿擅自加）：WebSocket 实时通知、fork、代码搜索、SSH 协议
 6. 用户可能需要：运行视频录制、需求分析/系统设计/测试报告文档
-7. **代码状态（2026-12-26）**：网页文件提交 + 星图工作台 + 两轮前端设计打磨已一次性 commit 并 push 到 `origin/main`，附注标签 **v1.2.0** 已推送（历史：v1.1.0 → e2c0fa7 视觉系统升级、v1.0 → 902847d）。工作区干净。commit/push 仍需用户明确要求。2026-12-25 那批"宇宙世界观"扩展（PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱等）已全部回退，**勿重做**
+7. **代码状态（2026-12-26）**：网页文件提交 + 星图工作台 + 两轮前端设计打磨已一次性 commit（**6bae480**，33 文件 +1324/-179）并 push 到 `origin/main`，附注标签 **v1.2.0** → 6bae480 已推送（历史：v1.1.0 → e2c0fa7 视觉系统升级、v1.0 → 902847d）。工作区干净。commit/push 仍需用户明确要求。2026-12-25 那批"宇宙世界观"扩展（PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱等）已全部回退，**勿重做**
 8. **论文素材可加**：提交图谱的泳道分配算法 + RevWalk 多起点拓扑遍历，是"Git 语义 Web 化"的又一例证，可写进系统设计章节
 9. **用户反馈的交互直觉问题**：统计卡"看着能点但点不进去"已于 2026-12-26 通过去卡片化解决；PR/Issue/提交列表已于同日第一轮打磨改为整行可点（外观不变）；Diff 行号"假可点"已于第二轮修复（仅可评论行显示手型）
 10. **待用户授权清理**：测试仓库 `alice/ui-upload-scratch`（repoId=5，含网页提交实测数据）仍在仓库列表与磁盘 `data/repos/1/ui-upload-scratch.git`。删仓库不可逆，需用户明确授权（见第五节第 21 条）。用户 demo（id=1）master 已还原到测试前 `0a112e3`，其他分支（300 / feature/3 / feature/conflict / feature/hello）与 v1.0.0 标签均未受影响。**星图工作台实测在 alice/A（id=2）留下 additive 测试数据**：分支 `feature/graph-test`、提交 `1428d31`（graph-test.txt）、标签 `v0.1-test`、PR#1（id=7，星图工作台链路测试，**已关闭**；第二轮实测曾临时 reopen 验证后关回，时间线多两条留痕）——清理需用户授权
