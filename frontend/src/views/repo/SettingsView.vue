@@ -21,9 +21,11 @@
       </el-form-item>
     </el-form>
     <el-divider />
-    <h4 style="color:#cf222e">危险操作</h4>
-    <p class="muted">删除仓库后列表不再展示（磁盘数据保留，可联系管理员恢复）。仅拥有者可操作。</p>
-    <el-button type="danger" @click="del">删除仓库</el-button>
+    <div class="danger-zone">
+      <h4 style="margin-top:0;color:#f85149">危险操作</h4>
+      <p class="muted">删除仓库后列表不再展示（磁盘数据保留，可联系管理员恢复）。仅拥有者可操作。</p>
+      <el-button type="danger" @click="del">删除仓库</el-button>
+    </div>
   </div>
 </template>
 
@@ -66,3 +68,7 @@ onMounted(async () => {
   branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
 })
 </script>
+
+<style scoped>
+.danger-zone { border: 1px solid rgba(248, 81, 73, .35); border-radius: 8px; padding: 16px; }
+</style>

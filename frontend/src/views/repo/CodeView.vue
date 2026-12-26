@@ -1,7 +1,11 @@
 <template>
   <div>
-    <div class="card">
-      <div class="flex" style="margin-bottom:12px">
+    <div class="card"
+         @dragover.prevent="onDragOver"
+         @dragenter.prevent="onDragOver"
+         @dragleave="onDragLeave"
+         @drop.prevent="onDrop">
+      <div class="flex" style="margin-bottom:12px;flex-wrap:wrap">
         <el-select v-model="curRef" style="width:220px" filterable @change="onRefChange">
           <el-option-group label="分支">
             <el-option v-for="b in branches" :key="'b'+b.name" :label="b.name" :value="b.name" />
@@ -17,9 +21,28 @@
           </el-breadcrumb-item>
         </el-breadcrumb>
         <div class="spacer"></div>
+        <template v-if="canWrite">
+          <el-button size="small" :icon="Upload" @click="pickFiles">上传文件</el-button>
+          <el-button size="small" :icon="FilePlus" @click="openCreate">新建文件</el-button>
+        </template>
+        <el-tooltip v-else-if="canDevelop" placement="top"
+                    content="标签与历史版本是只读快照，请切换到分支后再提交">
+          <span><el-button size="small" :icon="Upload" disabled>上传文件</el-button></span>
+        </el-tooltip>
         <router-link to="/guide#workflow" class="muted" style="font-size:12.5px">怎么把代码弄到自己电脑？</router-link>
         <span class="muted mono">{{ curRef }}</span>
       </div>
+
+      <div v-if="dragging" class="drop-hint">松手即上传到 {{ path || '根目录' }}</div>
+
+      <div v-if="lastCommit" class="commit-hint">
+        <span>已提交 <b class="mono">{{ lastCommit }}</b> · 若已 clone 到本地，执行 <code class="mono">git pull</code> 获取这次改动</span>
+        <div class="spacer"></div>
+        <el-button size="small" text :icon="Copy" @click="copyPull">复制命令</el-button>
+        <el-button size="small" text :icon="X" @click="lastCommit = ''" />
+      </div>
+
+      <input ref="fileInput" type="file" multiple style="display:none" @change="onFilesPicked" />
 
       <el-table v-if="!file" :data="entries" v-loading="loading" empty-text="空仓库或空目录" @row-click="onRow">
         <el-table-column label="名称" min-width="300">
@@ -36,29 +59,76 @@
       </el-table>
 
       <div v-else>
-        <div class="flex" style="margin-bottom:8px">
+        <div class="flex" style="margin-bottom:8px;flex-wrap:wrap">
           <b class="mono">{{ file.path }}</b>
           <span class="muted">{{ fmtSize(file.size) }}</span>
           <div class="spacer"></div>
+          <template v-if="canWrite">
+            <el-button v-if="!file.binary" size="small" :icon="Pencil" @click="openEdit">编辑</el-button>
+            <el-button size="small" :icon="Trash" @click="doDelete">删除</el-button>
+          </template>
           <el-button size="small" @click="file = null; loadTree()">返回目录</el-button>
         </div>
         <div v-if="file.binary" class="muted">二进制文件，暂不支持预览</div>
         <pre v-else class="code-view"><code v-html="highlighted"></code></pre>
       </div>
     </div>
+
+    <el-dialog v-model="uploadOpen" title="上传文件" width="540px">
+      <div class="muted" style="margin-bottom:10px">
+        提交到 <span class="mono">{{ curRef }}</span> 的 {{ path || '根目录' }}
+      </div>
+      <div class="up-list">
+        <div v-for="(p, i) in pendingFiles" :key="p.path + i" class="up-item">
+          <el-icon><File /></el-icon>
+          <span class="mono up-path">{{ p.path }}</span>
+          <div class="spacer"></div>
+          <span class="muted">{{ fmtSize(p.file.size) }}</span>
+          <el-button size="small" text :icon="Trash" @click="pendingFiles.splice(i, 1)" />
+        </div>
+      </div>
+      <el-input v-model="commitMsg" placeholder="提交说明" maxlength="200" style="margin-top:12px" />
+      <div class="muted" style="margin-top:8px">上传即一次提交（commit），直接写入仓库，无需先 clone 到本地再 push。</div>
+      <template #footer>
+        <el-button @click="uploadOpen = false">取消</el-button>
+        <el-button type="primary" :loading="committing" :disabled="!pendingFiles.length" @click="submitUpload">提交</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="editOpen" :title="editIsNew ? '新建文件' : '编辑文件'" width="660px">
+      <el-input v-model="editPath" :disabled="!editIsNew" placeholder="文件路径，例如 docs/note.md" />
+      <el-input v-model="editContent" type="textarea" :rows="12" placeholder="文件内容"
+                class="mono-input" style="margin-top:10px" />
+      <el-input v-model="commitMsg" placeholder="提交说明" maxlength="200" style="margin-top:10px" />
+      <div class="muted" style="margin-top:8px">保存即一次提交（commit），可在提交历史与星图中看到这次改动。</div>
+      <template #footer>
+        <el-button @click="editOpen = false">取消</el-button>
+        <el-button type="primary" :loading="committing" @click="submitEdit">提交</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import Folder from '~icons/lucide/folder'
 import File from '~icons/lucide/file'
+import Upload from '~icons/lucide/upload'
+import FilePlus from '~icons/lucide/file-plus'
+import Pencil from '~icons/lucide/pencil'
+import Trash from '~icons/lucide/trash'
+import Copy from '~icons/lucide/copy'
+import X from '~icons/lucide/x'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github-dark.css'
 import api from '../../api'
 
 const repo = inject('repo')
 const repoId = inject('repoId')
+const canDevelop = inject('canDevelop')
+const route = useRoute()
 const curRef = ref('')
 const path = ref('')
 const entries = ref([])
@@ -67,7 +137,21 @@ const tags = ref([])
 const file = ref(null)
 const loading = ref(false)
 
+const fileInput = ref(null)
+const dragging = ref(false)
+const uploadOpen = ref(false)
+const editOpen = ref(false)
+const editIsNew = ref(true)
+const editPath = ref('')
+const editContent = ref('')
+const commitMsg = ref('')
+const committing = ref(false)
+const pendingFiles = ref([])
+const lastCommit = ref('')
+
 const pathSegs = computed(() => path.value ? path.value.split('/') : [])
+// 标签与历史提交是只读快照，只有分支头能接受新提交
+const canWrite = computed(() => canDevelop.value && branches.value.some(b => b.name === curRef.value))
 const highlighted = computed(() => {
   if (!file.value || file.value.binary) return ''
   const ext = file.value.path.split('.').pop()
@@ -79,6 +163,7 @@ const highlighted = computed(() => {
 
 function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
 function fmtSize(n) { return n > 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B' }
+function joinPath(dir, name) { return dir ? dir + '/' + name : name }
 
 async function loadRefs() {
   branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
@@ -94,6 +179,7 @@ async function loadTree() {
 }
 
 async function onRow(row) {
+  lastCommit.value = ''
   if (row.type === 'dir') {
     path.value = row.path
     file.value = null
@@ -104,19 +190,153 @@ async function onRow(row) {
 }
 
 function goPath(p) {
+  lastCommit.value = ''
   path.value = p
   file.value = null
   loadTree()
 }
 
 function onRefChange() {
+  lastCommit.value = ''
   file.value = null
   loadTree()
 }
 
+// ---------- 网页提交 ----------
+
+function pickFiles() { fileInput.value.click() }
+
+function onFilesPicked(e) {
+  const list = Array.from(e.target.files || [])
+  e.target.value = '' // 允许再次选择同一文件
+  if (list.length) openUpload(list)
+}
+
+function onDragOver() { if (canWrite.value) dragging.value = true }
+
+function onDragLeave(e) {
+  if (!e.currentTarget.contains(e.relatedTarget)) dragging.value = false
+}
+
+function onDrop(e) {
+  dragging.value = false
+  if (!canWrite.value) return
+  const list = Array.from(e.dataTransfer.files || [])
+  if (list.length) openUpload(list)
+}
+
+function openUpload(list) {
+  pendingFiles.value = list.map(f => ({ file: f, path: joinPath(path.value, f.name) }))
+  commitMsg.value = list.length === 1 ? `上传 ${list[0].name}` : `上传 ${list.length} 个文件`
+  uploadOpen.value = true
+}
+
+function openCreate() {
+  editIsNew.value = true
+  editPath.value = path.value ? path.value + '/' : ''
+  editContent.value = ''
+  commitMsg.value = '新建文件'
+  editOpen.value = true
+}
+
+function openEdit() {
+  editIsNew.value = false
+  editPath.value = file.value.path
+  editContent.value = file.value.content
+  commitMsg.value = `更新 ${file.value.path}`
+  editOpen.value = true
+}
+
+async function postCommit(fd) {
+  committing.value = true
+  try {
+    return await api.post(`/repos/${repoId.value}/code/commit`, fd)
+  } finally { committing.value = false }
+}
+
+function afterCommit(c) {
+  lastCommit.value = c.shortSha
+  ElMessage.success(`已提交 ${c.shortSha}`)
+  loadTree()
+}
+
+function copyPull() {
+  navigator.clipboard.writeText('git pull')
+  ElMessage.success('已复制 git pull')
+}
+
+async function submitUpload() {
+  const fd = new FormData()
+  fd.append('branch', curRef.value)
+  fd.append('message', commitMsg.value)
+  fd.append('dir', path.value)
+  pendingFiles.value.forEach(p => fd.append('files', p.file, p.file.name))
+  const c = await postCommit(fd)
+  uploadOpen.value = false
+  afterCommit(c)
+}
+
+async function submitEdit() {
+  const full = editPath.value.trim()
+  if (!full) return ElMessage.warning('请填写文件路径')
+  const idx = full.lastIndexOf('/')
+  const fd = new FormData()
+  fd.append('branch', curRef.value)
+  fd.append('message', commitMsg.value)
+  fd.append('dir', idx < 0 ? '' : full.slice(0, idx))
+  fd.append('files', new Blob([editContent.value], { type: 'text/plain' }), idx < 0 ? full : full.slice(idx + 1))
+  const c = await postCommit(fd)
+  editOpen.value = false
+  if (file.value) {
+    file.value = await api.get(`/repos/${repoId.value}/code/blob`, { params: { ref: curRef.value, path: full } })
+  }
+  afterCommit(c)
+}
+
+async function doDelete() {
+  const target = file.value.path
+  try {
+    await ElMessageBox.confirm(`确认删除 ${target}？删除同样会产生一次提交，历史版本仍可找回。`, '删除文件', { type: 'warning' })
+  } catch { return }
+  const fd = new FormData()
+  fd.append('branch', curRef.value)
+  fd.append('message', `删除 ${target}`)
+  fd.append('deletes', target)
+  const c = await postCommit(fd)
+  file.value = null
+  afterCommit(c)
+}
+
 watch(repo, r => { if (r && !curRef.value) curRef.value = r.defaultBranch })
 onMounted(async () => {
+  // 支持 ?ref=分支/标签/提交sha 定位版本，?file=路径 直接打开文件
+  if (route.query.ref) curRef.value = String(route.query.ref)
+  if (route.query.path) path.value = String(route.query.path)
   await loadRefs()
   loadTree()
+  if (route.query.file) {
+    try {
+      file.value = await api.get(`/repos/${repoId.value}/code/blob`, { params: { ref: curRef.value, path: String(route.query.file) } })
+    } catch { /* 该版本下文件不存在 */ }
+  }
 })
 </script>
+
+<style scoped>
+.drop-hint {
+  border: 1px dashed var(--primary-bright); border-radius: 8px;
+  padding: 14px; margin-bottom: 12px; text-align: center;
+  color: var(--primary-bright); background: rgba(99, 102, 241, .08);
+}
+.commit-hint {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 12px; margin-bottom: 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-soft); color: var(--muted); font-size: 12.5px;
+}
+.commit-hint code { color: var(--text); }
+.up-list { max-height: 240px; overflow: auto; }
+.up-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.up-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mono-input :deep(textarea) { font-family: var(--font-mono); font-size: 13px; }
+</style>

@@ -7,9 +7,9 @@
       <h1>CodeHub</h1>
       <p>轻量级代码托管与代码评审平台</p>
       <ul class="brand-points">
-        <li>真实 Git 仓库托管，支持 clone / push</li>
-        <li>Pull Request 评审，行级评论与冲突检测</li>
-        <li>仓库级权限控制，私有化部署</li>
+        <li><el-icon class="pt-icon"><Check /></el-icon>真实 Git 仓库托管，支持 clone / push</li>
+        <li><el-icon class="pt-icon"><Check /></el-icon>Pull Request 评审，行级评论与冲突检测</li>
+        <li><el-icon class="pt-icon"><Check /></el-icon>仓库级权限控制，私有化部署</li>
       </ul>
     </div>
     <div class="auth-card">
@@ -47,6 +47,7 @@ import { ElMessage } from 'element-plus'
 import User from '~icons/lucide/user'
 import Lock from '~icons/lucide/lock'
 import GitBranch from '~icons/lucide/git-branch'
+import Check from '~icons/lucide/check'
 import api from '../api'
 import { useUserStore } from '../stores/user'
 
@@ -102,8 +103,8 @@ async function doRegister() {
 .auth-brand h1 { margin: 0 0 8px; font-size: 36px; letter-spacing: .5px; }
 .auth-brand p { margin: 0 0 24px; font-size: 16px; opacity: .75; }
 .brand-points { list-style: none; padding: 0; margin: 0; }
-.brand-points li { padding: 7px 0 7px 24px; position: relative; opacity: .8; font-size: 14px; }
-.brand-points li::before { content: "✓"; position: absolute; left: 0; font-weight: 700; color: #22d3ee; }
+.brand-points li { display: flex; align-items: center; gap: 8px; padding: 7px 0; opacity: .8; font-size: 14px; }
+.pt-icon { color: #22d3ee; flex-shrink: 0; }
 .auth-card {
   width: 400px; border: 1px solid #2c3547; border-radius: 14px;
   background: linear-gradient(180deg, rgba(23, 28, 42, .92), rgba(18, 22, 31, .92));

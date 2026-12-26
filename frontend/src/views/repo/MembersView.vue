@@ -8,7 +8,10 @@
     <el-table :data="members" v-loading="loading" empty-text="暂无成员">
       <el-table-column label="用户" min-width="200">
         <template #default="{ row }">
-          <b>{{ row.nickname }}</b> <span class="muted">@{{ row.username }}</span>
+          <span class="flex">
+            <Avatar :name="row.nickname" :size="24" />
+            <b>{{ row.nickname }}</b> <span class="muted">@{{ row.username }}</span>
+          </span>
         </template>
       </el-table-column>
       <el-table-column label="角色" width="160">
@@ -22,7 +25,7 @@
         </template>
       </el-table-column>
       <el-table-column label="加入时间" width="170">
-        <template #default="{ row }"><span class="muted">{{ fmt(row.joinedAt) }}</span></template>
+        <template #default="{ row }"><span class="muted" :title="fmtTime(row.joinedAt)">{{ timeAgo(row.joinedAt) }}</span></template>
       </el-table-column>
       <el-table-column label="操作" width="100">
         <template #default="{ row }">
@@ -54,6 +57,8 @@
 import { inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../../api'
+import { fmtTime, timeAgo } from '../../utils/format'
+import Avatar from '../../components/Avatar.vue'
 
 const repoId = inject('repoId')
 const canAdmin = inject('canAdmin')
@@ -62,8 +67,6 @@ const loading = ref(false)
 const dialog = ref(false)
 const form = reactive({ username: '', role: 'DEVELOPER' })
 const roleLabel = { OWNER: '拥有者', ADMIN: '管理员', DEVELOPER: '开发者', GUEST: '访客' }
-
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
 
 async function load() {
   loading.value = true

@@ -14,7 +14,7 @@
         <el-button type="primary" size="small">发起合并请求</el-button>
       </router-link>
     </div>
-    <el-table :data="prs" v-loading="loading" empty-text="暂无合并请求">
+    <el-table :data="prs" v-loading="loading" empty-text="暂无合并请求" class="row-link" @row-click="openRow">
       <el-table-column label="标题" min-width="300">
         <template #default="{ row }">
           <el-tag :type="statusTag(row.status)" size="small" style="margin-right:8px">{{ statusLabel[row.status] }}</el-tag>
@@ -27,7 +27,7 @@
       </el-table-column>
       <el-table-column label="评论" prop="commentCount" width="70" />
       <el-table-column label="创建时间" width="160">
-        <template #default="{ row }"><span class="muted">{{ fmt(row.createdAt) }}</span></template>
+        <template #default="{ row }"><span class="muted" :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span></template>
       </el-table-column>
     </el-table>
   </div>
@@ -35,8 +35,11 @@
 
 <script setup>
 import { inject, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../../api'
+import { fmtTime, timeAgo } from '../../utils/format'
 
+const router = useRouter()
 const repoId = inject('repoId')
 const canDevelop = inject('canDevelop')
 const prs = ref([])
@@ -45,7 +48,7 @@ const loading = ref(false)
 const statusLabel = { OPEN: '打开', REVIEWING: '评审中', MERGED: '已合并', REJECTED: '已拒绝', CLOSED: '已关闭' }
 
 function statusTag(s) { return { OPEN: 'success', REVIEWING: 'warning', MERGED: 'primary', REJECTED: 'danger', CLOSED: 'info' }[s] || 'info' }
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
+function openRow(row) { router.push(`/repo/${repoId.value}/pr/${row.id}`) }
 
 async function load() {
   loading.value = true

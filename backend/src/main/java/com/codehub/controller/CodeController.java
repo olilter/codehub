@@ -1,6 +1,7 @@
 package com.codehub.controller;
 
 import com.codehub.aspect.OpLog;
+import com.codehub.common.BizException;
 import com.codehub.common.Result;
 import com.codehub.dto.BrowseDtos.*;
 import com.codehub.dto.DiffDtos.DiffResult;
@@ -13,10 +14,14 @@ import com.codehub.security.RepoRole;
 import com.codehub.security.RequireRepoRole;
 import com.codehub.service.GitBrowseService;
 import com.codehub.service.GitDiffService;
+import com.codehub.service.GitFileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /** 代码浏览与版本控制接口 */
@@ -26,6 +31,7 @@ import java.util.List;
 public class CodeController {
     private final GitBrowseService browseService;
     private final GitDiffService diffService;
+    private final GitFileService fileService;
     private final PermissionService permissionService;
 
     @Anonymous
@@ -91,9 +97,46 @@ public class CodeController {
     @GetMapping("/diff")
     @RequireRepoRole(RepoRole.GUEST)
     public Result<DiffResult> branchDiff(@PathVariable Long repoId,
-                                         @RequestParam String base, @RequestParam String head) {
+                                         @RequestParam String base, @RequestParam String head,
+                                         @RequestParam(defaultValue = "false") boolean direct) {
         Repo repo = permissionService.getRepoOrThrow(repoId);
-        return Result.ok(diffService.diffBranches(repo, base, head));
+        return Result.ok(diffService.diffBranches(repo, base, head, direct));
+    }
+
+    // ---------- 网页提交（上传/新建/编辑/删除，一次请求产生一个真实提交） ----------
+
+    @PostMapping("/commit")
+    @RequireRepoRole(RepoRole.DEVELOPER)
+    @OpLog(action = "WEB_COMMIT", repoIdParam = "repoId")
+    public Result<CommitInfo> webCommit(@PathVariable Long repoId,
+                                        @RequestParam String branch,
+                                        @RequestParam String message,
+                                        @RequestParam(required = false, defaultValue = "") String dir,
+                                        @RequestParam(required = false) MultipartFile[] files,
+                                        @RequestParam(required = false) List<String> deletes) {
+        Repo repo = permissionService.getRepoOrThrow(repoId);
+        List<GitFileService.FileChange> changes = new ArrayList<>();
+        String base = browseService.normalizePath(dir);
+        if (files != null) {
+            for (MultipartFile f : files) {
+                String name = f.getOriginalFilename();
+                if (name == null || name.isBlank()) {
+                    throw new BizException(400, "上传文件缺少文件名");
+                }
+                String path = base.isEmpty() ? name : base + "/" + name;
+                try {
+                    changes.add(new GitFileService.FileChange(path, f.getBytes(), false));
+                } catch (IOException e) {
+                    throw new BizException(500, "读取上传文件失败: " + name);
+                }
+            }
+        }
+        if (deletes != null) {
+            for (String p : deletes) {
+                changes.add(new GitFileService.FileChange(p, null, true));
+            }
+        }
+        return Result.ok(fileService.commit(repo, branch, message, changes));
     }
 
     // ---------- 分支 ----------

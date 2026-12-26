@@ -64,10 +64,15 @@ public class GitDiffService {
 
     /** 分支级差异：从两分支合并基（merge-base）到源分支头，即PR将引入的变更 */
     public DiffResult diffBranches(Repo repo, String baseBranch, String headBranch) {
+        return diffBranches(repo, baseBranch, headBranch, false);
+    }
+
+    /** direct=true 时跳过 merge-base，直接比较两个引用的快照（星图双星对比用） */
+    public DiffResult diffBranches(Repo repo, String baseBranch, String headBranch, boolean direct) {
         try (Repository repository = browseService.open(repo); RevWalk rw = new RevWalk(repository)) {
             ObjectId baseId = browseService.resolveCommit(repository, baseBranch);
             ObjectId headId = browseService.resolveCommit(repository, headBranch);
-            ObjectId mergeBase = findMergeBase(rw, baseId, headId);
+            ObjectId mergeBase = direct ? null : findMergeBase(rw, baseId, headId);
             ObjectId diffBase = mergeBase != null ? mergeBase : baseId;
             RevCommit baseCommit = rw.parseCommit(diffBase);
             RevCommit headCommit = rw.parseCommit(headId);

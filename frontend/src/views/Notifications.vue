@@ -13,7 +13,7 @@
           <el-tag size="small" :type="tagType(n.type)">{{ typeLabel[n.type] || n.type }}</el-tag>
           <b>{{ n.title }}</b>
           <div class="spacer"></div>
-          <span class="muted">{{ fmt(n.createdAt) }}</span>
+          <span class="muted" :title="fmtTime(n.createdAt)">{{ timeAgo(n.createdAt) }}</span>
         </div>
         <div class="muted" style="margin-top:4px">{{ n.content }}</div>
       </div>
@@ -26,6 +26,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
 import { useUserStore } from '../stores/user'
+import { fmtTime, timeAgo } from '../utils/format'
 
 const router = useRouter()
 const store = useUserStore()
@@ -39,7 +40,6 @@ const typeLabel = {
 function tagType(t) {
   return { PR_CREATED: 'primary', PR_REVIEWED: 'warning', PR_MERGED: 'success', ISSUE_ASSIGNED: 'danger' }[t] || 'info'
 }
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
 
 async function load() {
   list.value = await api.get('/notifications', { params: { unreadOnly: unreadOnly.value, limit: 100 } })
@@ -64,7 +64,8 @@ onMounted(load)
 </script>
 
 <style scoped>
-.notif { padding: 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+/* 常驻透明左边框，避免已读/未读切换时内容横向跳动 */
+.notif { padding: 12px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; cursor: pointer; }
 .notif:hover { background: var(--card-hover); }
-.notif.unread { border-left: 3px solid var(--primary); }
+.notif.unread { border-left-color: var(--primary); }
 </style>

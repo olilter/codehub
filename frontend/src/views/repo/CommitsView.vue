@@ -9,7 +9,7 @@
       <span class="muted">第 {{ page }} 页</span>
       <el-button size="small" :disabled="!hasMore" @click="page++; load()">下一页</el-button>
     </div>
-    <el-table :data="commits" v-loading="loading" empty-text="暂无提交">
+    <el-table :data="commits" v-loading="loading" empty-text="暂无提交" class="row-link" @row-click="openRow">
       <el-table-column label="提交信息" min-width="320">
         <template #default="{ row }">
           <router-link :to="`/repo/${repoId}/commit/${row.sha}`" style="font-weight:600">{{ row.shortMessage }}</router-link>
@@ -22,7 +22,7 @@
         <template #default="{ row }"><span class="mono muted">{{ row.shortSha }}</span></template>
       </el-table-column>
       <el-table-column label="时间" width="170">
-        <template #default="{ row }"><span class="muted">{{ fmt(row.time) }}</span></template>
+        <template #default="{ row }"><span class="muted" :title="fmtTime(row.time)">{{ timeAgo(row.time) }}</span></template>
       </el-table-column>
     </el-table>
   </div>
@@ -30,8 +30,11 @@
 
 <script setup>
 import { inject, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../../api'
+import { fmtTime, timeAgo } from '../../utils/format'
 
+const router = useRouter()
 const repo = inject('repo')
 const repoId = inject('repoId')
 const curRef = ref('')
@@ -42,7 +45,7 @@ const hasMore = ref(false)
 const loading = ref(false)
 const SIZE = 20
 
-function fmt(t) { return new Date(t).toLocaleString('zh-CN', { hour12: false }) }
+function openRow(row) { router.push(`/repo/${repoId.value}/commit/${row.sha}`) }
 
 async function load() {
   loading.value = true

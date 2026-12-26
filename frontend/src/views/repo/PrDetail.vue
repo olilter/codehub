@@ -9,7 +9,8 @@
           <el-button size="small" @click="$router.push(`/repo/${repoId}/prs`)">返回列表</el-button>
         </div>
         <div class="muted" style="margin-top:8px">
-          <b>{{ pr.author?.nickname }}</b> 发起于 {{ fmt(pr.createdAt) }} ·
+          <Avatar :name="pr.author?.nickname" :size="20" style="vertical-align:-5px;margin-right:4px" />
+          <b>{{ pr.author?.nickname }}</b> 发起于 <span :title="fmtTime(pr.createdAt)">{{ timeAgo(pr.createdAt) }}</span> ·
           <span class="mono">{{ pr.sourceBranch }} → {{ pr.targetBranch }}</span>
         </div>
         <p v-if="pr.description" style="white-space:pre-wrap">{{ pr.description }}</p>
@@ -32,7 +33,11 @@
         <div class="flex" style="margin-top:12px" v-else-if="canDevelop && (pr.status === 'CLOSED' || pr.status === 'REJECTED')">
           <el-button @click="doReopen">重新打开</el-button>
         </div>
-        <div v-if="pr.mergeSha" class="muted mono" style="margin-top:8px">合并提交: {{ pr.mergeSha }}</div>
+        <div v-if="pr.mergeSha" class="muted" style="margin-top:8px">
+          合并提交:
+          <router-link :to="`/repo/${repoId}/commit/${pr.mergeSha}`" class="mono">{{ pr.mergeSha.slice(0, 10) }}</router-link>
+          <el-button size="small" text :icon="Copy" title="复制完整 SHA" @click="copySha" />
+        </div>
       </div>
 
       <el-tabs v-model="tab">
@@ -40,8 +45,9 @@
           <div class="card">
             <div v-for="c in generalComments" :key="c.id" class="comment">
               <div class="flex">
+                <Avatar :name="c.user?.nickname" :size="22" />
                 <b>{{ c.user?.nickname }}</b>
-                <span class="muted">{{ fmt(c.createdAt) }}</span>
+                <span class="muted" :title="fmtTime(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
                 <el-tag v-if="c.filePath" size="small" type="warning" effect="plain" class="mono">{{ c.filePath }}:{{ c.lineNumber }}</el-tag>
                 <div class="spacer"></div>
                 <el-button v-if="canDelete(c)" size="small" text type="danger" @click="delComment(c)">删除</el-button>
@@ -60,8 +66,9 @@
             <h4 style="margin-top:0">审核记录</h4>
             <div v-for="r in pr.reviews" :key="r.id" class="comment">
               <el-tag :type="r.verdict === 'APPROVED' ? 'success' : 'danger'" size="small">{{ r.verdict === 'APPROVED' ? '通过' : '拒绝' }}</el-tag>
-              <b style="margin-left:8px">{{ r.reviewer?.nickname }}</b>
-              <span class="muted" style="margin-left:8px">{{ fmt(r.createdAt) }}</span>
+              <Avatar :name="r.reviewer?.nickname" :size="22" style="margin-left:8px;vertical-align:-6px" />
+              <b style="margin-left:6px">{{ r.reviewer?.nickname }}</b>
+              <span class="muted" style="margin-left:8px" :title="fmtTime(r.createdAt)">{{ timeAgo(r.createdAt) }}</span>
               <div v-if="r.comment" style="margin-top:4px">{{ r.comment }}</div>
             </div>
             <el-empty v-if="!pr.reviews?.length" description="暂无审核" :image-size="60" />
@@ -70,7 +77,7 @@
           <div class="card">
             <h4 style="margin-top:0">动态留痕</h4>
             <el-timeline>
-              <el-timeline-item v-for="e in pr.events" :key="e.id" :timestamp="fmt(e.createdAt)" placement="top">
+              <el-timeline-item v-for="e in pr.events" :key="e.id" :timestamp="fmtTime(e.createdAt)" placement="top">
                 <b>{{ e.user?.nickname }}</b> {{ eventLabel[e.type] || e.type }}
                 <span v-if="e.detail" class="muted"> · {{ e.detail }}</span>
               </el-timeline-item>
@@ -101,8 +108,11 @@
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import Copy from '~icons/lucide/copy'
 import api from '../../api'
 import { useUserStore } from '../../stores/user'
+import { fmtTime, timeAgo } from '../../utils/format'
+import Avatar from '../../components/Avatar.vue'
 import DiffViewer from '../../components/DiffViewer.vue'
 
 const route = useRoute()
@@ -140,8 +150,12 @@ const canMerge = computed(() => {
 })
 
 function statusTag(s) { return { OPEN: 'success', REVIEWING: 'warning', MERGED: 'primary', REJECTED: 'danger', CLOSED: 'info' }[s] || 'info' }
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
 function canDelete(c) { return c.user?.id === store.user?.id || canAdmin.value }
+
+function copySha() {
+  navigator.clipboard.writeText(pr.value.mergeSha)
+  ElMessage.success('已复制完整 SHA')
+}
 
 async function load() {
   pr.value = await api.get(`/prs/${prId.value}`)

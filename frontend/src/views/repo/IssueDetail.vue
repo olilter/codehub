@@ -9,7 +9,8 @@
           <el-button size="small" @click="$router.push(`/repo/${repoId}/issues`)">返回列表</el-button>
         </div>
         <div class="muted" style="margin-top:8px">
-          <b>{{ issue.author?.nickname }}</b> 创建于 {{ fmt(issue.createdAt) }}
+          <Avatar :name="issue.author?.nickname" :size="20" style="vertical-align:-5px;margin-right:4px" />
+          <b>{{ issue.author?.nickname }}</b> 创建于 <span :title="fmtTime(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
           <template v-if="issue.assignee"> · 指派给 <b>{{ issue.assignee.nickname }}</b></template>
         </div>
         <p v-if="issue.content" style="white-space:pre-wrap">{{ issue.content }}</p>
@@ -27,8 +28,11 @@
       <div class="card">
         <h4 style="margin-top:0">评论 ({{ issue.comments?.length || 0 }})</h4>
         <div v-for="c in issue.comments" :key="c.id" class="comment">
-          <b>{{ c.user?.nickname }}</b>
-          <span class="muted" style="margin-left:8px">{{ fmt(c.createdAt) }}</span>
+          <div class="flex">
+            <Avatar :name="c.user?.nickname" :size="22" />
+            <b>{{ c.user?.nickname }}</b>
+            <span class="muted" :title="fmtTime(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
+          </div>
           <div style="white-space:pre-wrap;margin-top:4px">{{ c.content }}</div>
         </div>
         <el-empty v-if="!issue.comments?.length" description="暂无评论" :image-size="60" />
@@ -47,6 +51,8 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../../api'
+import { fmtTime, timeAgo } from '../../utils/format'
+import Avatar from '../../components/Avatar.vue'
 
 const route = useRoute()
 const repoId = inject('repoId')
@@ -57,7 +63,6 @@ const newComment = ref('')
 const assigneeId = ref(null)
 
 const issueId = computed(() => route.params.issueId)
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
 
 async function load() {
   issue.value = await api.get(`/issues/${issueId.value}`)

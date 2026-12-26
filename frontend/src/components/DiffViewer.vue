@@ -21,15 +21,18 @@
           <tr class="diff-hunk"><td colspan="3">@@ -{{ h.oldStart }},{{ h.oldCount }} +{{ h.newStart }},{{ h.newCount }} @@</td></tr>
           <template v-for="(line, li) in h.lines" :key="li">
             <tr :class="lineClass(line.type)">
-              <td class="diff-ln" @click="onLineClick(f, line, 'old')">{{ line.oldLine ?? '' }}</td>
-              <td class="diff-ln" @click="onLineClick(f, line, 'new')">{{ line.newLine ?? '' }}</td>
+              <td class="diff-ln" :class="{ 'ln-click': canComment && line.newLine == null && line.oldLine != null }"
+                  @click="onLineClick(f, line, 'old')">{{ line.oldLine ?? '' }}</td>
+              <td class="diff-ln" :class="{ 'ln-click': canComment && line.newLine != null }"
+                  @click="onLineClick(f, line, 'new')">{{ line.newLine ?? '' }}</td>
               <td>{{ (line.type === 'ADD' ? '+' : line.type === 'DELETE' ? '-' : ' ') + line.text }}</td>
             </tr>
             <tr v-if="commentsFor(f, line).length">
               <td colspan="3" class="line-comments">
                 <div v-for="c in commentsFor(f, line)" :key="c.id" style="margin-bottom:6px">
+                  <Avatar :name="c.user?.nickname" :size="20" style="vertical-align:-5px;margin-right:6px" />
                   <b>{{ c.user?.nickname }}</b>
-                  <span class="muted" style="margin-left:6px">{{ fmt(c.createdAt) }}</span>
+                  <span class="muted" style="margin-left:6px" :title="fmtTime(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
                   <div>{{ c.content }}</div>
                 </div>
               </td>
@@ -53,6 +56,8 @@
 <script setup>
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { fmtTime, timeAgo } from '../utils/format'
+import Avatar from './Avatar.vue'
 
 const props = defineProps({
   diff: { type: Object, required: true },
@@ -70,7 +75,6 @@ const target = ref(null)
 
 function changeTag(t) { return { ADD: 'success', DELETE: 'danger', MODIFY: 'warning', RENAME: 'info' }[t] || 'info' }
 function lineClass(t) { return { ADD: 'diff-add', DELETE: 'diff-del' }[t] || '' }
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
 
 function commentsFor(f, line) {
   if (line.type === 'DELETE' || line.newLine == null) return []

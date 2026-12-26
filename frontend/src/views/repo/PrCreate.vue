@@ -7,14 +7,18 @@
     </div>
     <el-form :model="form" label-width="90px">
       <el-form-item label="分支选择">
-        <div class="flex" style="width:100%">
-          <el-select v-model="form.targetBranch" style="flex:1" filterable placeholder="目标分支">
-            <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
-          </el-select>
-          <span>←</span>
-          <el-select v-model="form.sourceBranch" style="flex:1" filterable placeholder="源分支">
-            <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
-          </el-select>
+        <div style="width:100%">
+          <div class="flex">
+            <el-select v-model="form.targetBranch" style="flex:1" filterable placeholder="目标分支">
+              <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
+            </el-select>
+            <span>←</span>
+            <el-select v-model="form.sourceBranch" style="flex:1" filterable placeholder="源分支">
+              <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
+            </el-select>
+          </div>
+          <div v-if="sameBranch" class="muted" style="margin-top:6px">源分支与目标分支相同，请选择两个不同分支</div>
+          <div v-else-if="preview && preview.fileCount === 0" class="muted" style="margin-top:6px">两个分支没有差异，无需发起 PR</div>
         </div>
       </el-form-item>
       <el-form-item label="标题" required>
@@ -24,7 +28,7 @@
         <el-input v-model="form.description" type="textarea" :rows="4" placeholder="变更说明（可选）" />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" :loading="loading" @click="create">发起PR</el-button>
+        <el-button type="primary" :loading="loading" :disabled="sameBranch" @click="create">发起PR</el-button>
         <el-button @click="$router.back()">取消</el-button>
       </el-form-item>
     </el-form>
@@ -36,8 +40,8 @@
 </template>
 
 <script setup>
-import { inject, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../../api'
 import DiffViewer from '../../components/DiffViewer.vue'
@@ -45,10 +49,12 @@ import DiffViewer from '../../components/DiffViewer.vue'
 const repoId = inject('repoId')
 const repo = inject('repo')
 const router = useRouter()
+const route = useRoute()
 const branches = ref([])
 const preview = ref(null)
 const loading = ref(false)
 const form = reactive({ title: '', description: '', sourceBranch: '', targetBranch: '' })
+const sameBranch = computed(() => !!form.sourceBranch && form.sourceBranch === form.targetBranch)
 
 async function loadPreview() {
   if (!form.sourceBranch || !form.targetBranch || form.sourceBranch === form.targetBranch) {
@@ -76,6 +82,8 @@ async function create() {
 watch(() => [form.sourceBranch, form.targetBranch], loadPreview)
 onMounted(async () => {
   branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
-  form.targetBranch = repo.value?.defaultBranch || 'master'
+  // 支持从星图工作台等入口带 query 预填分支
+  form.targetBranch = String(route.query.target || repo.value?.defaultBranch || 'master')
+  if (route.query.source) form.sourceBranch = String(route.query.source)
 })
 </script>

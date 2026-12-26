@@ -310,7 +310,7 @@ public class GitBrowseService {
         }
     }
 
-    private String normalizePath(String path) {
+    public String normalizePath(String path) {
         if (path == null) return "";
         String p = path.replace('\\', '/').trim();
         while (p.startsWith("/")) p = p.substring(1);

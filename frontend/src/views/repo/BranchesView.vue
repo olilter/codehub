@@ -49,7 +49,9 @@
         <el-button v-if="canDevelop" type="primary" size="small" @click="openCreate('tag')">新建标签</el-button>
       </div>
       <el-table :data="tags" empty-text="暂无标签">
-        <el-table-column label="标签名" prop="name" min-width="200" />
+        <el-table-column label="标签名" min-width="200">
+          <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
+        </el-table-column>
         <el-table-column label="指向提交" width="120">
           <template #default="{ row }">
             <router-link :to="`/repo/${repoId}/commit/${row.sha}`" class="mono muted">{{ row.sha.slice(0, 7) }}</router-link>

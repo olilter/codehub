@@ -15,6 +15,7 @@ const routes = [
       { path: 'commits', component: () => import('../views/repo/CommitsView.vue') },
       { path: 'commit/:sha', component: () => import('../views/repo/CommitDetail.vue') },
       { path: 'branches', component: () => import('../views/repo/BranchesView.vue') },
+      { path: 'graph', component: () => import('../views/repo/GraphWorkbench.vue') },
       { path: 'prs', component: () => import('../views/repo/PrList.vue') },
       { path: 'pr/new', component: () => import('../views/repo/PrCreate.vue') },
       { path: 'pr/:prId', component: () => import('../views/repo/PrDetail.vue') },

@@ -29,6 +29,7 @@
         <el-tab-pane name="code"><template #label><span class="tab-label"><el-icon><Folder /></el-icon>代码</span></template></el-tab-pane>
         <el-tab-pane name="commits"><template #label><span class="tab-label"><el-icon><History /></el-icon>提交</span></template></el-tab-pane>
         <el-tab-pane name="branches"><template #label><span class="tab-label"><el-icon><GitBranch /></el-icon>分支/标签</span></template></el-tab-pane>
+        <el-tab-pane name="graph"><template #label><span class="tab-label"><el-icon><Orbit /></el-icon>星图</span></template></el-tab-pane>
         <el-tab-pane name="prs">
           <template #label><span class="tab-label"><el-icon><GitPullRequest /></el-icon>合并请求 <el-badge v-if="openPrCount" :value="openPrCount" type="danger" /></span></template>
         </el-tab-pane>
@@ -51,6 +52,7 @@ import Link from '~icons/lucide/link'
 import Folder from '~icons/lucide/folder'
 import History from '~icons/lucide/history'
 import GitBranch from '~icons/lucide/git-branch'
+import Orbit from '~icons/lucide/orbit'
 import GitPullRequest from '~icons/lucide/git-pull-request'
 import CircleDot from '~icons/lucide/circle-dot'
 import Users from '~icons/lucide/users'

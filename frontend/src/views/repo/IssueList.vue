@@ -9,7 +9,7 @@
       <div class="spacer"></div>
       <el-button v-if="canDevelop" type="primary" size="small" @click="dialog = true">新建任务</el-button>
     </div>
-    <el-table :data="issues" v-loading="loading" empty-text="暂无任务">
+    <el-table :data="issues" v-loading="loading" empty-text="暂无任务" class="row-link" @row-click="openRow">
       <el-table-column label="标题" min-width="300">
         <template #default="{ row }">
           <el-tag :type="row.status === 'OPEN' ? 'success' : 'info'" size="small" style="margin-right:8px">{{ row.status === 'OPEN' ? '打开' : '已关闭' }}</el-tag>
@@ -24,7 +24,7 @@
       </el-table-column>
       <el-table-column label="评论" prop="commentCount" width="70" />
       <el-table-column label="创建时间" width="160">
-        <template #default="{ row }"><span class="muted">{{ fmt(row.createdAt) }}</span></template>
+        <template #default="{ row }"><span class="muted" :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span></template>
       </el-table-column>
     </el-table>
 
@@ -48,9 +48,12 @@
 
 <script setup>
 import { inject, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../../api'
+import { fmtTime, timeAgo } from '../../utils/format'
 
+const router = useRouter()
 const repoId = inject('repoId')
 const canDevelop = inject('canDevelop')
 const issues = ref([])
@@ -60,7 +63,7 @@ const loading = ref(false)
 const dialog = ref(false)
 const form = reactive({ title: '', content: '', assigneeId: null })
 
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '' }
+function openRow(row) { router.push(`/repo/${repoId.value}/issue/${row.id}`) }
 
 async function load() {
   loading.value = true

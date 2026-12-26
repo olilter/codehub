@@ -25,12 +25,11 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../../api'
 import DiffViewer from '../../components/DiffViewer.vue'
+import { fmtTime as fmt } from '../../utils/format'
 
 const route = useRoute()
 const commit = ref(null)
 const diff = ref(null)
-
-function fmt(t) { return new Date(t).toLocaleString('zh-CN', { hour12: false }) }
 
 async function load() {
   const { repoId, sha } = route.params

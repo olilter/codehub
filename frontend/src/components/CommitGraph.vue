@@ -4,7 +4,7 @@
     <canvas class="cg-sky" ref="canvasRef"></canvas>
 
     <div class="cg-legend" v-if="commits.length">
-      <span v-for="b in branches" :key="b.name" class="lg-branch" @click="goRef(b.name)" :title="'浏览 ' + b.name">
+      <span v-for="b in branches" :key="b.name" class="lg-branch" @click="onRefClick(b)" :title="'浏览 ' + b.name">
         <i class="lg-dot" :style="{ background: colorOfSha[b.sha] || '#22d3ee', boxShadow: '0 0 6px ' + (colorOfSha[b.sha] || '#22d3ee') }"></i>
         {{ b.name }}
         <em v-if="b.isDefault">默认</em>
@@ -37,6 +37,12 @@
               <feTurbulence type="fractalNoise" baseFrequency="0.12" numOctaves="3" seed="7" result="n" />
               <feDisplacementMap in="SourceGraphic" in2="n" scale="7" />
             </filter>
+            <marker id="cgArrO" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto">
+              <path d="M0,0.6 L7.4,4 L0,7.4 Z" fill="#6366f1" />
+            </marker>
+            <marker id="cgArrR" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto">
+              <path d="M0,0.6 L7.4,4 L0,7.4 Z" fill="#fbbf24" />
+            </marker>
           </defs>
 
           <!-- 能量光流：主线亮、分支暗 -->
@@ -84,7 +90,7 @@
 
           <!-- 恒星节点：白热核心 + 水平衍射芒 + 星云壳（主线最亮） -->
           <g v-for="n in graph.nodes" :key="n.sha" :transform="`translate(${n.x},${n.y})`"
-             class="cg-node" @mouseenter="hoverSha = n.sha" @mouseleave="hoverSha = ''" @click="goCommit(n.sha)">
+             class="cg-node" @mouseenter="hoverSha = n.sha" @mouseleave="hoverSha = ''" @click="onNodeClick(n.sha)">
             <g class="cg-star-inner" :class="{ hot: hoverSha === n.sha }">
               <circle :r="n.L * 2.7" :fill="`url(#${n.tagged ? 'cgGold' : 'cgG' + n.ci})`" class="cg-corona"
                       :opacity="n.main || n.tier > 1 ? 1 : 0.6" />
@@ -100,16 +106,37 @@
               </g>
               <circle :r="n.tier === 3 ? 3 : (n.tier === 2 ? 2.4 : 1.8)" fill="#ffffff" />
             </g>
+            <g v-if="interactive && selIndex(n.sha) !== -1" class="cg-sel">
+              <circle r="15" fill="#22d3ee" opacity=".07" />
+              <circle r="15" fill="none" stroke="#22d3ee" stroke-width="1.6" opacity=".9" />
+              <circle cx="13" cy="-13" r="7.5" fill="#0b3a4a" stroke="#22d3ee" stroke-width="1" />
+              <text x="13" y="-13" text-anchor="middle" dominant-baseline="central" fill="#d9fbff" font-size="9.5" font-weight="700">{{ selIndex(n.sha) + 1 }}</text>
+            </g>
             <circle r="18" fill="transparent" />
           </g>
+
+          <!-- PR 评审连线：源分支头 → 目标分支头 -->
+          <g v-if="prPaths.length" class="cg-prlayer">
+            <template v-for="l in prPaths" :key="'pr' + l.id">
+              <path :d="l.d" fill="none" :stroke="l.color" stroke-width="5" opacity=".1" filter="url(#cgSoft)" />
+              <path :d="l.d" fill="none" :stroke="l.color" stroke-width="1.5" stroke-dasharray="6 5"
+                    class="cg-prline" :marker-end="l.status === 'REVIEWING' ? 'url(#cgArrR)' : 'url(#cgArrO)'" opacity=".85" />
+            </template>
+          </g>
         </svg>
+
+        <!-- PR 连线徽章（弧线中点，点击进 PR 详情） -->
+        <div v-for="l in prPaths" :key="'pc' + l.id" class="cg-prchip"
+             :style="{ left: l.mx + 'px', top: l.my + 'px', '--c': l.color }"
+             :title="l.title + '（' + l.sourceBranch + ' → ' + l.targetBranch + '）'"
+             @click.stop="goPr(l)">PR #{{ l.number }}</div>
 
         <!-- 分支/标签徽章（星上方） -->
         <div v-for="n in graph.nodes" :key="'c' + n.sha" class="cg-chips"
              :style="{ left: (n.x - COL_W / 2 + 8) + 'px', top: (n.y - 46) + 'px', width: (COL_W - 16) + 'px' }">
           <span v-for="b in refsBySha[n.sha]?.branches || []" :key="'b' + b.name"
                 class="cg-chip cg-chip-branch" :style="{ '--c': colorOfSha[b.sha] || n.color }"
-                @click.stop="goRef(b.name)">{{ b.name }}</span>
+                @click.stop="onRefClick(b)">{{ b.name }}</span>
           <span v-for="t in refsBySha[n.sha]?.tags || []" :key="'t' + t.name"
                 class="cg-chip cg-chip-tag" :title="t.message || t.name">✦ {{ t.name }}</span>
         </div>
@@ -117,7 +144,7 @@
         <!-- 提交信息（星下方） -->
         <div v-for="n in graph.nodes" :key="'m' + n.sha" class="cg-label" :class="{ hot: hoverSha === n.sha }"
              :style="{ left: (n.x - COL_W / 2 + 8) + 'px', top: (n.y + 26) + 'px', width: (COL_W - 16) + 'px' }"
-             @mouseenter="hoverSha = n.sha" @mouseleave="hoverSha = ''" @click="goCommit(n.sha)">
+             @mouseenter="hoverSha = n.sha" @mouseleave="hoverSha = ''" @click="onNodeClick(n.sha)">
           <div class="cg-msg" :title="n.message">{{ n.shortMessage }}</div>
           <div class="cg-meta mono">{{ n.shortSha }} · {{ relTime(n.time) }}</div>
           <div class="cg-author">{{ n.authorName }}<template v-if="n.isMerge"> · 合并</template></div>
@@ -135,7 +162,7 @@
           父提交 {{ hoverNode.parentShas.map(s => s.slice(0, 7)).join(' + ') }}
         </span>
       </template>
-      <span v-else class="detail-hint">悬停恒星查看提交详情 · 按住鼠标拖动平移画布</span>
+      <span v-else class="detail-hint">{{ interactive ? '单击恒星选中查看详情 · 选中两颗可对比或发起 PR · 按住鼠标拖动平移画布' : '悬停恒星查看提交详情 · 按住鼠标拖动平移画布' }}</span>
     </div>
 
     <el-empty v-if="!loading && !commits.length" description="暂无提交" class="cg-empty" />
@@ -146,8 +173,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
+import { startStarSky } from './starSky'
 
-const props = defineProps({ repoId: { type: Number, required: true } })
+const props = defineProps({
+  repoId: { type: Number, required: true },
+  interactive: { type: Boolean, default: false },
+  selectedShas: { type: Array, default: () => [] },
+  prLinks: { type: Array, default: () => [] }
+})
+const emit = defineEmits(['select'])
 const router = useRouter()
 
 const loading = ref(false)
@@ -297,13 +331,14 @@ function onPointerDown(e) {
   drag.y = e.clientY
   drag.sl = scrollRef.value.scrollLeft
   drag.st = scrollRef.value.scrollTop
-  scrollRef.value.setPointerCapture(e.pointerId)
+  // 不立即捕获指针：捕获会把 click 重定向到容器，吞掉恒星/标签的点击；超过拖动阈值再捕获
 }
 function onPointerMove(e) {
   if (!drag.active || !scrollRef.value) return
   const dx = e.clientX - drag.x
   const dy = e.clientY - drag.y
   if (Math.abs(dx) + Math.abs(dy) > 4) {
+    if (!drag.moved) scrollRef.value.setPointerCapture(e.pointerId)
     drag.moved = true
     isDragging.value = true
   }
@@ -313,7 +348,7 @@ function onPointerMove(e) {
 function onPointerUp(e) {
   drag.active = false
   isDragging.value = false
-  scrollRef.value?.releasePointerCapture(e.pointerId)
+  if (scrollRef.value?.hasPointerCapture(e.pointerId)) scrollRef.value.releasePointerCapture(e.pointerId)
 }
 
 function isHot(p) {
@@ -353,88 +388,46 @@ function goRef(name) {
   router.push(`/repo/${props.repoId}/code?ref=${encodeURIComponent(name)}`)
 }
 
-/* ---------- 星空背景 ---------- */
+/* ---------- 工作台交互模式：点击选中而非跳转 ---------- */
+function selIndex(sha) { return props.selectedShas.indexOf(sha) }
+function onNodeClick(sha) {
+  if (drag.moved) return
+  if (props.interactive) emit('select', sha)
+  else goCommit(sha)
+}
+function onRefClick(b) {
+  if (drag.moved) return
+  if (props.interactive) emit('select', b.sha)
+  else goRef(b.name)
+}
+function goPr(l) {
+  if (drag.moved) return
+  router.push(`/repo/${props.repoId}/pr/${l.id}`)
+}
+/* PR 评审连线：源分支头 → 目标分支头，向上拱起的虚线弧 */
+const prPaths = computed(() => {
+  if (!props.prLinks.length) return []
+  const bySha = new Map(graph.value.nodes.map(nd => [nd.sha, nd]))
+  return props.prLinks.map(l => {
+    const s = bySha.get(l.sourceSha), t = bySha.get(l.targetSha)
+    if (!s || !t || s.sha === t.sha) return null
+    const bow = Math.max(56, Math.abs(s.y - t.y) * 0.4 + 46)
+    const sy = s.y - 16, ty = t.y - 16
+    const d = `M ${s.x} ${sy} C ${s.x} ${sy - bow}, ${t.x} ${ty - bow}, ${t.x} ${ty}`
+    const color = l.status === 'REVIEWING' ? '#fbbf24' : '#6366f1'
+    return { ...l, d, color, mx: (s.x + t.x) / 2, my: (sy + ty) / 2 - bow * 0.75 }
+  }).filter(Boolean)
+})
+defineExpose({ reload: load })
+
+/* ---------- 星空背景（共用 starSky） ---------- */
 const shellRef = ref(null)
 const canvasRef = ref(null)
-let raf = 0
-let ro = null
-
-function setupSky() {
-  const cv = canvasRef.value, shell = shellRef.value
-  if (!cv || !shell) return
-  const ctx = cv.getContext('2d')
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  let W = 0, H = 0, stars = [], shoot = null, nextShoot = 0
-  const resize = () => {
-    W = shell.clientWidth
-    H = shell.clientHeight
-    cv.width = W * dpr
-    cv.height = H * dpr
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    stars = Array.from({ length: Math.max(60, Math.round(W * H / 4200)) }, () => ({
-      x: Math.random() * W, y: Math.random() * H,
-      r: Math.random() * 1.1 + 0.3,
-      p: Math.random() * Math.PI * 2,
-      s: Math.random() * 1.5 + 0.4,
-      tint: Math.random() < 0.12 ? '#9be8ff' : (Math.random() < 0.06 ? '#c4b5fd' : '#e8f0ff')
-    }))
-  }
-  resize()
-  ro = new ResizeObserver(resize)
-  ro.observe(shell)
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const draw = t => {
-    ctx.clearRect(0, 0, W, H)
-    for (const st of stars) {
-      const a = reduced ? 0.65 : 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(t / 1000 * st.s + st.p))
-      ctx.globalAlpha = a
-      ctx.fillStyle = st.tint
-      ctx.beginPath()
-      ctx.arc(st.x, st.y, st.r, 0, 6.283)
-      ctx.fill()
-      if (st.r > 1.15) {
-        ctx.globalAlpha = a * 0.35
-        ctx.fillRect(st.x - st.r * 3, st.y - 0.3, st.r * 6, 0.6)
-        ctx.fillRect(st.x - 0.3, st.y - st.r * 3, 0.6, st.r * 6)
-      }
-    }
-    if (!reduced) {
-      if (!shoot && t > nextShoot) {
-        shoot = {
-          x: W * 0.25 + Math.random() * W * 0.65, y: Math.random() * H * 0.35,
-          vx: -(4 + Math.random() * 3), vy: 2 + Math.random() * 1.5, life: 1
-        }
-      }
-      if (shoot) {
-        shoot.x += shoot.vx
-        shoot.y += shoot.vy
-        shoot.life -= 0.016
-        const tailX = shoot.x - shoot.vx * 12, tailY = shoot.y - shoot.vy * 12
-        const g = ctx.createLinearGradient(shoot.x, shoot.y, tailX, tailY)
-        g.addColorStop(0, `rgba(230,240,255,${Math.max(shoot.life, 0)})`)
-        g.addColorStop(1, 'rgba(230,240,255,0)')
-        ctx.globalAlpha = 1
-        ctx.strokeStyle = g
-        ctx.lineWidth = 1.4
-        ctx.beginPath()
-        ctx.moveTo(shoot.x, shoot.y)
-        ctx.lineTo(tailX, tailY)
-        ctx.stroke()
-        if (shoot.life <= 0 || shoot.x < -80 || shoot.y > H + 80) {
-          shoot = null
-          nextShoot = t + 4000 + Math.random() * 6000
-        }
-      }
-      raf = requestAnimationFrame(draw)
-    }
-    ctx.globalAlpha = 1
-  }
-  raf = requestAnimationFrame(draw)
-}
+let stopSky = null
 
 watch(() => props.repoId, load)
-onMounted(() => { load(); setupSky() })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); ro?.disconnect() })
+onMounted(() => { load(); stopSky = startStarSky(canvasRef.value, shellRef.value) })
+onBeforeUnmount(() => stopSky?.())
 </script>
 
 <style scoped>
@@ -537,8 +530,24 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); ro?.disconnect() })
 
 .cg-empty { position: relative; z-index: 1; padding: 60px 0; }
 
+/* 工作台交互模式：选中环 + PR 评审连线 */
+.cg-sel { pointer-events: none; }
+.cg-sel text { font-family: Consolas, monospace; }
+.cg-prlayer { pointer-events: none; }
+.cg-prline { animation: cgprflow 1.6s linear infinite; }
+@keyframes cgprflow { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
+.cg-prchip {
+  position: absolute; transform: translate(-50%, -50%); z-index: 3;
+  font-size: 11px; line-height: 18px; padding: 0 9px; border-radius: 999px;
+  font-family: Consolas, monospace; cursor: pointer; white-space: nowrap;
+  color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 16%, rgba(5, 7, 15, .78));
+  backdrop-filter: blur(4px);
+}
+.cg-prchip:hover { background: color-mix(in srgb, var(--c) 30%, rgba(5, 7, 15, .8)); }
+
 @media (prefers-reduced-motion: reduce) {
-  .cg-strand, .cg-spikes, .cg-ring, .cg-corona, .cg-nebshell { animation: none; }
+  .cg-strand, .cg-spikes, .cg-ring, .cg-corona, .cg-nebshell, .cg-prline { animation: none; }
   .cg-spark { display: none; }
 }
 </style>

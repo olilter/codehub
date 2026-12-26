@@ -35,15 +35,15 @@
 
     <div class="flex" style="margin-bottom:14px">
       <h3 style="margin:0">仓库列表</h3>
-      <span class="muted">{{ repos.length }} 个仓库</span>
+      <span class="muted">{{ shownRepos.length }} 个仓库</span>
       <div class="spacer"></div>
-      <el-input v-model="keyword" placeholder="搜索仓库名…" style="width:240px" clearable :prefix-icon="Search" @change="load" @clear="load" />
+      <el-input v-model="keyword" placeholder="搜索仓库名…" style="width:240px" clearable :prefix-icon="Search" />
     </div>
 
     <div v-loading="loading">
-      <el-empty v-if="!repos.length && !loading" description="暂无仓库，点击右上角新建一个吧" />
+      <el-empty v-if="!shownRepos.length && !loading" :description="keyword ? '没有匹配的仓库' : '暂无仓库，点击右上角新建一个吧'" />
       <div class="repo-grid">
-        <div v-for="r in repos" :key="r.id" class="repo-card" @click="$router.push(`/repo/${r.id}`)">
+        <div v-for="r in shownRepos" :key="r.id" class="repo-card" @click="$router.push(`/repo/${r.id}`)">
           <div class="flex">
             <Avatar :name="r.ownerName" :size="34" />
             <div style="min-width:0">
@@ -60,7 +60,7 @@
             <el-tag v-if="r.myRole" size="small" type="warning" effect="plain">{{ roleLabel[r.myRole] }}</el-tag>
             <span class="flex" style="gap:4px"><el-icon><Users /></el-icon>{{ r.memberCount }} 成员</span>
             <div class="spacer"></div>
-            <span>更新于 {{ fmt(r.updatedAt) }}</span>
+            <span :title="fmtTime(r.updatedAt)">更新于 {{ timeAgo(r.updatedAt) || '-' }}</span>
           </div>
         </div>
       </div>
@@ -81,6 +81,7 @@ import Sparkles from '~icons/lucide/sparkles'
 import api from '../api'
 import { useUserStore } from '../stores/user'
 import Avatar from '../components/Avatar.vue'
+import { fmtTime, timeAgo } from '../utils/format'
 
 const store = useUserStore()
 const repos = ref([])
@@ -102,12 +103,17 @@ const statItems = computed(() => dash.value ? [
   { label: '指派给我的任务', value: dash.value.assignedIssueCount, icon: ListTodo, bg: 'rgba(251,146,60,.15)', color: '#fb923c' }
 ] : [])
 
-function fmt(t) { return t ? t.replace('T', ' ').slice(0, 16) : '-' }
+// 即时过滤已加载列表，无需回车、零后端请求
+const shownRepos = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  if (!k) return repos.value
+  return repos.value.filter(r => `${r.ownerName}/${r.name}`.toLowerCase().includes(k))
+})
 
 async function load() {
   loading.value = true
   try {
-    repos.value = await api.get('/repos', { params: { keyword: keyword.value } })
+    repos.value = await api.get('/repos')
   } finally { loading.value = false }
 }
 

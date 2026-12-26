@@ -16,7 +16,7 @@
 </template>
 
 <script setup>
-import { inject, nextTick, onMounted, ref } from 'vue'
+import { inject, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import * as echarts from 'echarts'
 import api from '../../api'
 
@@ -25,6 +25,9 @@ const stats = ref(null)
 const trendEl = ref(null)
 const prEl = ref(null)
 const prLabel = { OPEN: '打开', REVIEWING: '评审中', MERGED: '已合并', REJECTED: '已拒绝', CLOSED: '已关闭' }
+let trendChart = null
+let prChart = null
+function onResize() { trendChart?.resize(); prChart?.resize() }
 
 onMounted(async () => {
   stats.value = await api.get(`/repos/${repoId.value}/stats`)
@@ -34,7 +37,7 @@ onMounted(async () => {
     axisLabel: { color: '#8b949e' },
     splitLine: { lineStyle: { color: '#1f2633' } }
   }
-  const trend = echarts.init(trendEl.value)
+  const trend = trendChart = echarts.init(trendEl.value)
   trend.setOption({
     textStyle: { color: '#8b949e' },
     tooltip: { trigger: 'axis', backgroundColor: '#131722', borderColor: '#2c3547', textStyle: { color: '#e6edf3' } },
@@ -50,7 +53,7 @@ onMounted(async () => {
       itemStyle: { color: '#818cf8' }, lineStyle: { color: '#6366f1', width: 2 }
     }]
   })
-  const pr = echarts.init(prEl.value)
+  const pr = prChart = echarts.init(prEl.value)
   pr.setOption({
     color: ['#4ade80', '#fbbf24', '#818cf8', '#f87171', '#6b7280'],
     textStyle: { color: '#8b949e' },
@@ -63,7 +66,13 @@ onMounted(async () => {
       label: { formatter: '{b}: {c}', color: '#8b949e' }
     }]
   })
-  window.addEventListener('resize', () => { trend.resize(); pr.resize() })
+  window.addEventListener('resize', onResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', onResize)
+  trendChart?.dispose()
+  prChart?.dispose()
 })
 </script>
 
