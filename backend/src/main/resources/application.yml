@@ -29,6 +29,15 @@ codehub:
   jwt:
     secret: codehub-graduation-project-jwt-secret-key-2026-please-change-in-production
     expire-hours: 72
+  ai:
+    enabled: true
+    # mock=无密钥联调 | openai=OpenAI兼容端点（阿里Token Plan / Ollama等）
+    provider: openai
+    base-url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    api-key: sk-sp-H.HYMRXP.HRyl.MEQCIDn9NdQOqOiQV52SBbOxKeMHow3jtfP5I-c18YD1F0DCAiBv8qvz6v4ZXiqjeD729ipkVBCcTa4N9flPeZ84PtwOow
+    model: qwen3.8-flash
+    max-steps: 6
+    timeout-seconds: 120
 
 logging:
   level:

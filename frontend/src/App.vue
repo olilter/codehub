@@ -8,6 +8,10 @@
         </router-link>
         <span class="slogan">轻量级代码托管与代码评审平台</span>
         <div class="spacer"></div>
+        <router-link to="/coach" class="guide-link">
+          <el-icon :size="15"><GraduationCap /></el-icon>
+          <span>Git 教练</span>
+        </router-link>
         <router-link to="/guide" class="guide-link">
           <el-icon :size="15"><CircleHelp /></el-icon>
           <span>新手指引</span>
@@ -50,6 +54,7 @@ import GitBranch from '~icons/lucide/git-branch'
 import Bell from '~icons/lucide/bell'
 import Plus from '~icons/lucide/plus'
 import CircleHelp from '~icons/lucide/circle-help'
+import GraduationCap from '~icons/lucide/graduation-cap'
 import { useUserStore } from './stores/user'
 import Avatar from './components/Avatar.vue'
 

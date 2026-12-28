@@ -1,0 +1,194 @@
+[
+  {
+    "id": "repository",
+    "title": "仓库是什么（含裸仓库）",
+    "keywords": ["repository", "repo", "仓库", "裸仓库", "bare", "建仓", "初始化"],
+    "content": "仓库 = 项目文件夹 + 一本完整的「历史账本」。账本记录每一次提交：谁、什么时候、改了什么，随时可以回看和对比。在 CodeHub 建仓时勾选初始化 README，服务器会自动创建仓库并写入第一个提交。服务器端存的是「裸仓库」（bare repo）：只有账本、没有工作区（不能直接在里面编辑文件），因为服务器的职责是保管历史和接收推送，不是写代码。你电脑上 clone 下来的才是带工作区的普通仓库。"
+  },
+  {
+    "id": "commit",
+    "title": "提交的本质：游戏存档",
+    "keywords": ["commit", "提交", "存档", "git add", "暂存", "提交说明"],
+    "content": "每次 git commit 就是往账本里记一笔存档：谁、什么时候、改了什么。存档随时可以回看、对比、回退，所以放心大胆地改。底层原理：commit 做两件事——把这次的文件快照造成为 Git 对象存进账本，然后把当前分支的指针移动到新提交上。常用命令：\n```\ngit add .\ngit commit -m \"描述这次改了什么\"\n```\n提交说明要写清「为什么改」，而不只是「改了什么」，评审的人会感谢你。"
+  },
+  {
+    "id": "commit-vs-push",
+    "title": "commit 和 push 的区别",
+    "keywords": ["commit", "push", "区别", "推送", "上传", "本地", "服务器"],
+    "content": "commit 是本地存档，push 才是把存档上传到服务器。只 commit 不 push，改动只存在你自己电脑上，队友看不到，电脑坏了就丢了。push 的本质是「搬运」：把本地账本里服务器还没有的提交对象传过去，并请求服务器把对应分支指针移到新位置。反过来，平台的「网页提交」功能产生的对象直接诞生在服务端，所以不需要 push；但你本地如果 clone 过，要 git pull 才能拿到这些新提交。"
+  },
+  {
+    "id": "work-areas",
+    "title": "工作区、暂存区、本地仓库、远程仓库",
+    "keywords": ["工作区", "暂存区", "staging", "index", "本地仓库", "远程仓库", "区域", "add"],
+    "content": "Git 有四个区域，改动的旅程是单向接力：\n1. 工作区：你正在编辑的文件，随手改。\n2. 暂存区（git add 进入）：挑选「这次提交要包含哪些改动」的购物车。\n3. 本地仓库（git commit 进入）：正式存档进你电脑上的账本。\n4. 远程仓库（git push 进入）：上传到 CodeHub，队友可见。\n对应命令：改文件 → git add → git commit → git push。git status 随时能看到每个文件停在哪个区域。"
+  },
+  {
+    "id": "branch-concept",
+    "title": "分支是指针：平行宇宙",
+    "keywords": ["branch", "分支", "指针", "平行宇宙", "master", "主线", "feature"],
+    "content": "分支不是「复制一份代码」，它只是一个指向某个提交的指针（一个 40 位 sha 的别名），创建分支几乎零成本。开分支 = 开一个平行宇宙：在 feature 分支上随便折腾，master 主线完全不受影响。两条线各自前进、互不干扰，最后通过合并汇合——这就是分支的意义：各干各的，最后再汇合。注意：新建分支本身不会产生新提交，星图上只是对应恒星多一个徽章；要看到分叉，需要在新分支上 commit。"
+  },
+  {
+    "id": "branch-ops",
+    "title": "分支的创建、切换与删除",
+    "keywords": ["checkout", "switch", "建分支", "切换分支", "删除分支", "git branch", "分支操作"],
+    "content": "常用分支命令：\n```\ngit checkout -b feature/login   # 创建并切换\ngit switch master               # 切换分支\ngit branch                      # 列出本地分支\ngit branch -d feature/login     # 删除已合并分支\n```\n在 CodeHub 网页上也可以：仓库 →「分支」标签页 → 新建分支（选起点）或删除分支。默认分支（如 master）受保护不能删。永远不要直接在 master 上改代码——开一条自己的分支，做完发 PR。"
+  },
+  {
+    "id": "tag",
+    "title": "标签：钉死的指针",
+    "keywords": ["tag", "标签", "版本", "v1.0", "release", "里程碑"],
+    "content": "标签（tag）和分支一样是指向提交的指针，区别是：分支随新提交自动前移，标签钉死不动。所以标签用来标记里程碑版本，比如 v1.0.0 指向「发布 1.0 时的那个提交」，之后无论怎么开发，v1.0.0 永远指向那里。命令：\n```\ngit tag v1.0.0\ngit push origin v1.0.0\n```\n平台「分支」页也能建标签；代码浏览切到标签就是只看那个版本（只读，不能上传修改）。"
+  },
+  {
+    "id": "clone",
+    "title": "克隆仓库到本地",
+    "keywords": ["clone", "克隆", "下载", "地址", "http", "第一次"],
+    "content": "clone = 第一次把服务器上的仓库完整下载到本地（包括全部历史账本）。在 CodeHub 仓库页顶部一键复制地址，然后：\n```\ngit clone http://localhost:5173/git/用户名/仓库名.git\ncd 仓库名\n```\n认证用的就是你平台的账号密码（弹窗输入或命令行提示）。私有仓库只有成员能 clone；公开仓库任何人可读。clone 之后日常同步用 git pull，不需要重新 clone。"
+  },
+  {
+    "id": "push-pull",
+    "title": "push、pull、fetch：和服务器同步",
+    "keywords": ["push", "pull", "fetch", "同步", "拉取", "推送", "origin", "-u"],
+    "content": "三个同步命令的分工：\n```\ngit push -u origin feature/login  # 上传本地提交（首次加 -u 记住对应关系）\ngit pull origin master            # 拉取服务器新提交并合并进当前分支\ngit fetch                         # 只下载账本不合并，先看看再说\n```\npull = fetch + merge。每天开始工作前先 pull，推不上去（被拒绝）通常也是因为你落后了——先 pull 处理完再 push。推送账号就是平台账号密码。"
+  },
+  {
+    "id": "divergence-ff",
+    "title": "分叉与 fast-forward 的判据",
+    "keywords": ["fast-forward", "快进", "分叉", "祖先", "落后", "non-fast-forward", "拒绝"],
+    "content": "fast-forward（快进）：目标分支落后于源分支且没有自己的新提交时，合并只需把指针往前挪，不产生合并提交。判据是比 sha 的祖先可达性：目标分支头是不是源分支头的祖先？是 → 可以快进；两边各有对方没有的提交 → 分叉了，需要真正的三方合并。push 被拒绝（non-fast-forward）就是服务器的分支比你多了提交，先 git pull。注意：分叉永远由客户端先拉取处理，服务器不会替你合并推送。"
+  },
+  {
+    "id": "merge-vs-rebase",
+    "title": "merge 和 rebase 的区别",
+    "keywords": ["merge", "rebase", "变基", "合并", "区别", "历史"],
+    "content": "两者都能整合两条分支的改动，区别在历史长什么样：merge 保留真实历史，生成一个有两个父亲的合并提交，图上两条线汇合；rebase 把你的提交「搬家」到目标分支最新提交之后重放一遍，历史变成一条直线，但提交的 sha 全变了（等于重写历史）。团队建议：新手用 merge，历史真实可追溯；rebase 只用在自己还没推送的本地提交上整理。已经推送给别人看的提交不要 rebase——sha 变了会让队友的仓库对不上。CodeHub 的 PR 合并走的是 merge（三方合并）。"
+  },
+  {
+    "id": "conflict-concept",
+    "title": "什么是冲突",
+    "keywords": ["conflict", "冲突", "同一行", "409", "合并失败"],
+    "content": "冲突 = 两个人改了同一个文件的同一行（或一边改一边删），Git 不敢替你做主。例如共同起点是 timeout = 30，你改成 60，队友改成 90——合并时该听谁的？只有人能拍板。在 CodeHub 上点合并遇到冲突会返回 409 和冲突文件列表，PR 不会被破坏，改动都还在。冲突不是事故，是正常协作的一部分；改动前先 pull、小步提交、别两个人同时大改同一个文件，能大幅减少冲突。"
+  },
+  {
+    "id": "conflict-fix",
+    "title": "解决冲突的四步",
+    "keywords": ["解决冲突", "冲突怎么办", "conflict fix", "标记", "<<<<<<<", "pull"],
+    "content": "四步解决：\n1. 拉取最新主线：\n```\ngit pull origin master\n```\n2. 打开冲突文件，会看到 <<<<<<< ======= >>>>>>> 标记包着的两个版本，人工决定保留哪句（或都要），删掉标记。\n3. 重新提交并推送：\n```\ngit add .\ngit commit -m \"解决与 master 的冲突\"\ngit push\n```\n4. 回到 PR 页面再点合并。演示仓库 alice/demo 的 PR#3 就是一个现成的冲突例子。平台 PR 页也有「冲突预检」（merge-preview），合并前就能知道会不会冲突。"
+  },
+  {
+    "id": "force-push",
+    "title": "force push 为什么危险",
+    "keywords": ["force", "强推", "--force", "-f", "覆盖", "抹掉", "危险"],
+    "content": "git push --force 是强行把服务器分支指针改成你本地的位置，服务器上比你多的提交会被直接抹掉——如果队友刚推了代码，你就把他的工作删了，而且其他人 pull 时会一片混乱。它不是「解决推不上去」的办法，推不上去应该先 pull 整合。唯一相对安全的场景：只有你一个人用的自己的特性分支，且你明确知道要丢弃服务器上的哪些提交（用 --force-with-lease 更安全，它会先检查服务器没被别人更新过）。master 等共享分支永远不要 force push。"
+  },
+  {
+    "id": "ref-concurrency",
+    "title": "平台如何防止并发合并互相覆盖",
+    "keywords": ["并发", "覆盖", "RefUpdate", "期望旧值", "同时合并", "锁"],
+    "content": "两个人同时点合并怎么办？CodeHub 用 JGit 的 RefUpdate.setExpectedOldObjectId：更新分支指针时声明「我期望它现在还在旧位置 X」，如果另一个人已经先合并把指针挪到了 Y，这次更新就失败，不会悄悄覆盖别人的合并结果。这是乐观锁思路（比较并交换），防的是服务端并发。注意它和本地分叉是两回事：本地 push 被拒是 non-fast-forward，由客户端 pull 解决；RefUpdate 期望旧值防的是服务器内部两个操作同时改同一个引用。网页提交也用同样机制防并发。"
+  },
+  {
+    "id": "pr-concept",
+    "title": "PR（合并请求）是什么",
+    "keywords": ["pr", "pull request", "合并请求", "交作业", "评审", "merge request"],
+    "content": "PR = 交作业申请：「我 feature 分支上的改动做完了，请大家审一审，没问题就合进 master」。它是评审的载体：平台自动算出两条分支的差异（Diff）供人逐行查看、评论、给出通过或拒绝的结论，全部讨论和时间线留痕。为什么不直接 push 到 master？因为 PR 把「改动进入主线」变成一道有人把关的门——这正是团队协作和一个人写代码的区别。在 CodeHub：仓库 →「PR」标签 → 发起 PR。"
+  },
+  {
+    "id": "pr-create",
+    "title": "如何发起一个 PR",
+    "keywords": ["发起pr", "创建pr", "新建合并请求", "源分支", "目标分支", "pr怎么发"],
+    "content": "前提：你的分支已经 push 到服务器且有新提交。步骤：仓库页 →「PR」标签 → 发起 PR → 源分支选你的特性分支（如 feature/login），目标分支选 master → 填标题和描述（说清为什么改、怎么验证）→ 页面实时预览变更 → 提交。也可以在「星图」工作台选中分支头恒星直接发起，或在分支页发起。注意：源和目标不能是同一分支；两条分支没有差异时发不了。发起后 PR 处于 OPEN（待评审）状态。"
+  },
+  {
+    "id": "pr-states",
+    "title": "PR 状态机：一个 PR 的一生",
+    "keywords": ["状态", "open", "reviewing", "merged", "rejected", "closed", "reopen", "重开", "状态机", "流转"],
+    "content": "CodeHub 的 PR 有五个状态：OPEN（待评审，刚创建）→ 他人首次评论/审核后自动进入 REVIEWING（评审中）→ 审核通过并合并 → MERGED（已合并，终态）；审核拒绝 → REJECTED（改动不合入，讨论保留）；作者或管理员主动放弃 → CLOSED（已关闭，记录仍可看）。REJECTED 和 CLOSED 都可以「重开」回到 OPEN 重新走流程；MERGED 是终点不能再改。每一步流转都在时间线留痕（pr_event）。已合并 PR 的 Diff 展示的是合并提交的实际变更。"
+  },
+  {
+    "id": "pr-review",
+    "title": "评审与行级评论",
+    "keywords": ["评审", "评论", "行级", "行号", "审核", "approved", "通过", "拒绝", "锚定"],
+    "content": "评审人打开 PR 的 Diff 标签：红色行是被删的，绿色行是新增的。点某行左侧行号就能在那一行上留言（行级评论），讨论具体问题比笼统说「代码不行」高效得多。行级评论存储时锚定「提交 sha + 文件路径 + 行号」，因为分支会继续前进，只有钉在具体提交上，评论才不会随代码变化漂移失联。评审人最终给出「通过（APPROVED）」或「拒绝（REJECTED）」结论。作者按意见修改后再 commit + push，PR 自动更新，不需要重新发起。"
+  },
+  {
+    "id": "pr-merge",
+    "title": "PR 的合并与合并提交",
+    "keywords": ["合并", "merge", "合并提交", "三方合并", "409", "合并按钮"],
+    "content": "审核通过后点「合并」：服务器用 JGit 做三方合并（共同祖先 + 两条分支各自的改动），生成一个有两个父亲的合并提交 M，特性分支的改动正式进入目标分支，PR 变为 MERGED。服务器是裸仓库没有工作区，合并全程在内存里完成（in-core）。如果两边改了同一行，平台拒绝合并并返回 409 + 冲突文件列表，按「解决冲突四步」处理后回来再点。合并只走 PR 流程，星图工作台不提供绕过评审的直接合并。"
+  },
+  {
+    "id": "diff-read",
+    "title": "看懂 Diff：红删绿加",
+    "keywords": ["diff", "差异", "对比", "红色", "绿色", "hunk", "三点", "merge-base"],
+    "content": "Diff 展示两个版本之间逐行的差异：红色（-）是被删的行，绿色（+）是新增的行，白色是上下文。一个文件的多处改动分成若干块（hunk），每块头部标着行号范围。PR 的分支对比用的是 merge-base 三点比较：先找两条分支的共同祖先，只展示「你这条分支改了什么」，不会把队友在 master 上的新提交混进来当成你的改动。星图工作台选中两颗恒星可以做任意两个提交的直接对比（两点比较）。"
+  },
+  {
+    "id": "web-upload",
+    "title": "网页上传/编辑文件（不用命令行）",
+    "keywords": ["网页", "上传", "在线编辑", "新建文件", "拖拽", "不想用命令", "web"],
+    "content": "不想 clone → add → commit → push？在仓库「代码」页可以直接：上传文件（支持拖拽）、新建文件、在线编辑、删除文件，填一句提交说明即可，一次最多 50 个文件、单文件 10MB 以内。原理：这些提交对象直接诞生在服务端（内存索引改路径 → 造树 → 造提交 → 移分支指针），所以不需要 push。注意：如果你本地 clone 过这个仓库，网页提交后要 git pull 才能同步；标签和历史版本是只读的，不能在上面改。"
+  },
+  {
+    "id": "roles",
+    "title": "四种仓库角色与权限",
+    "keywords": ["角色", "权限", "owner", "admin", "developer", "guest", "成员", "rbac"],
+    "content": "CodeHub 仓库内四种角色，权限从小到大：GUEST（访客）：浏览代码/历史、clone、看 PR 与 Issue；DEVELOPER（开发者）：推送代码、建分支、发起 PR、参与评论和 Issue；ADMIN（管理员）：开发者的一切 + 管理成员、管理分支与 PR；OWNER（拥有者）：管理员的一切 + 仓库设置与删除、完全控制。在仓库「成员」页添加成员并指定角色。推送需要 DEVELOPER 及以上，读私有仓库至少要是成员。"
+  },
+  {
+    "id": "visibility",
+    "title": "公开仓库与私有仓库",
+    "keywords": ["公开", "私有", "private", "public", "可见性", "404", "隐身"],
+    "content": "建仓时选可见性：公开仓库任何人可浏览和 clone（写仍需成员权限）；私有仓库只有成员可见。对没有权限的人，私有仓库直接「隐身」——返回 404 而不是 403，连仓库存在与否都不暴露。课设小组建议用私有仓库，在「成员」页把组员加为 DEVELOPER、老师加为 GUEST（只看不改）。仓库设置里可以改可见性。平台数据（仓库托管、评审记录、权限与审计日志）都在你们自己的服务器上，不经过第三方。"
+  },
+  {
+    "id": "smart-http",
+    "title": "git 推拉的账号认证",
+    "keywords": ["认证", "密码", "basic", "smart http", "401", "登录", "推拉"],
+    "content": "CodeHub 实现了 Git Smart HTTP 协议：真实的 git clone / push 命令直接对平台地址操作，认证复用你的平台账号密码（HTTP Basic）。权限和网页一致：读（clone/fetch）需要 GUEST 及以上，写（push）需要 DEVELOPER 及以上。所以不存在「网页上没权限但命令行能推」的漏洞——协议入口和网页入口走同一套权限检查。clone 地址在仓库页顶部一键复制。"
+  },
+  {
+    "id": "ai-review",
+    "title": "AI 初审是怎么回事",
+    "keywords": ["ai", "初审", "智能评审", "助教", "机器人评论", "ollama", "模型"],
+    "content": "PR 页面可以点「AI 初审」：AI 助教会自己查看 Diff、必要时读完整文件和提交历史，然后给出初审意见（总体评价、风险点、建议），以 codehub-ai 身份出现在评论区，过程实时直播、全程留审计记录。关键设计：AI 意见不参与状态机流转——它不能通过、拒绝或合并任何 PR，最终审核权永远在人。模型可配置：开发时接 OpenAI 兼容的云端 API，私有化部署可切本地 Ollama，代码片段不发送给第三方模型服务商。"
+  },
+  {
+    "id": "graph",
+    "title": "星图：提交历史的可视化",
+    "keywords": ["星图", "图谱", "graph", "可视化", "恒星", "泳道", "提交图", "工作台"],
+    "content": "「分支」页可切换到星图视图：每个提交是一颗恒星，连线是父子关系，分支 HEAD 和标签有光晕标记，默认分支主线更亮。仓库还有独立的「星图」标签页（工作台）：点恒星看提交详情和变更文件，选中两颗恒星直接对比 Diff，在节点上建分支/标签/发起 PR，进行中的 PR 会画成源分支头到目标分支头的弧线。支持全屏和拖动平移。注意：合并只走 PR 流程，星图是评审流程的可视化入口，不提供直接合并。"
+  },
+  {
+    "id": "issue",
+    "title": "Issue：任务与问题追踪",
+    "keywords": ["issue", "任务", "问题", "指派", "bug", "待办"],
+    "content": "Issue 用来记「要做什么」和「发现了什么问题」：仓库 →「Issue」标签 → 新建，写清标题和描述，可以指派给仓库成员（只能指派成员）。大家在评论区讨论进展，做完关闭，反悔可重开。和 PR 的分工：Issue 讨论「该做什么」，PR 评审「做出来的代码」。小组协作建议：先建 Issue 分工，各自开分支干活，发 PR 时在描述里提一句对应的 Issue。"
+  },
+  {
+    "id": "workflow",
+    "title": "完整协作流程：从建仓到合并",
+    "keywords": ["流程", "步骤", "上手", "第一次", "怎么走", "协作", "新手"],
+    "content": "八步走一遍：\n1. 平台建仓（勾选初始化 README）。\n2. 克隆到本地：git clone 仓库地址。\n3. 开分支：git checkout -b feature/my-feature。\n4. 改代码后提交并推送：git add . → git commit -m \"feat: ...\" → git push -u origin feature/my-feature。\n5. 平台发起 PR：源选你的分支，目标 master。\n6. 队友在 Diff 上评论，你按意见改完再 commit + push，PR 自动更新。\n7. 评审人审核通过，点合并（冲突就按四步解决）。\n8. 同步主线开始下一轮：git checkout master → git pull origin master。\n详细动画版见「新手指引」页。"
+  },
+  {
+    "id": "undo",
+    "title": "改错了怎么撤销",
+    "keywords": ["撤销", "回退", "反悔", "reset", "revert", "checkout", "改错", "恢复"],
+    "content": "按改动所在区域选办法：还没 add：git checkout -- 文件名（丢弃工作区修改，找不回来，慎用）。已 add 未 commit：git restore --staged 文件名（移出暂存区，改动还在）。已 commit 未 push：git reset --soft HEAD~1（撤销提交但保留改动，重新整理再提交）。已 push 给别人看了：用 git revert 提交sha——生成一个「反向提交」抵消改动，历史保留，队友不受影响；不要 reset 后 force push。平台上历史版本和标签都是只读快照，随时可以回去看当时的代码。"
+  },
+  {
+    "id": "gitignore",
+    "title": ".gitignore：哪些文件不该进仓库",
+    "keywords": ["gitignore", "忽略", "node_modules", "target", "编译产物", "密钥", "大文件"],
+    "content": ".gitignore 是一个文本文件，列出不想让 Git 追踪的路径模式，每行一条，比如：\n```\nnode_modules/\ntarget/\n*.log\n.idea/\n```\n原则三类：依赖目录（node_modules、vendor，能用包管理器重装的）、编译产物（target、dist）、本地配置和敏感信息（.idea、含密码的配置——密钥一旦提交进历史就很难彻底清除，务必一开始就忽略）。注意 .gitignore 只对「还没被追踪」的文件生效，已经提交过的要先 git rm --cached 移出追踪。"
+  },
+  {
+    "id": "glossary",
+    "title": "术语速查表",
+    "keywords": ["术语", "名词", "什么意思", "词汇", "速查", "看不懂"],
+    "content": "一句大白话版：仓库 Repository = 项目文件夹 + 完整历史账本；提交 Commit = 一次游戏存档；分支 Branch = 平行宇宙，随便折腾不影响主线；主线 master = 正式版本所在分支；克隆 clone = 第一次下载服务器仓库；推送 push = 上传本地存档；拉取 pull = 同步别人的新提交；差异 Diff = 红删绿加；合并请求 PR = 交作业申请；合并 Merge = 两条线汇成一条；冲突 Conflict = 两人改同一行需要人拍板；裸仓库 Bare Repo = 服务器端只存账本不存工作区；HEAD = 你当前所在位置的指针；sha = 每个提交的 40 位指纹。"
+  }
+]

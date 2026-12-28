@@ -27,6 +27,7 @@
             <el-button v-if="!isAuthor" type="danger" @click="reviewDialog('REJECTED')">拒绝</el-button>
             <el-button v-if="canMerge" type="primary" :disabled="preview && !preview.clean" @click="doMerge">执行合并</el-button>
             <el-button @click="doClose">关闭PR</el-button>
+            <el-button type="primary" plain :icon="Bot" :loading="aiRunning" @click="startAiReview">AI 初审</el-button>
           </template>
           <span v-if="!canMerge && canDevelop" class="muted">需最新审核结论为"通过"后才能合并</span>
         </div>
@@ -40,6 +41,23 @@
         </div>
       </div>
 
+      <div class="card ai-panel" v-if="aiVisible">
+        <div class="flex">
+          <el-tag type="primary" effect="dark" size="small">AI 初审</el-tag>
+          <span class="muted">{{ aiRunning ? 'AI 助教正在评审…' : (aiError ? '评审失败：' + aiError : '评审过程') }}</span>
+          <div class="spacer"></div>
+          <el-button v-if="!aiRunning" size="small" text @click="aiVisible = false">收起</el-button>
+        </div>
+        <div class="ai-steps" v-if="aiSteps.length">
+          <div v-for="(s, i) in aiSteps" :key="i" class="ai-step">
+            <el-tag size="small" effect="plain" class="mono">{{ s.name }}</el-tag>
+            <span class="muted">{{ s.type === 'tool_call' ? '调用工具' : '工具返回' }}</span>
+            <span class="muted mono ellipsis">{{ s.type === 'tool_call' ? s.args : s.result }}</span>
+          </div>
+        </div>
+        <pre v-if="aiText" class="ai-text">{{ aiText }}</pre>
+      </div>
+
       <el-tabs v-model="tab">
         <el-tab-pane :label="`讨论 (${comments.length})`" name="conv">
           <div class="card">
@@ -47,6 +65,7 @@
               <div class="flex">
                 <Avatar :name="c.user?.nickname" :size="22" />
                 <b>{{ c.user?.nickname }}</b>
+                <el-tag v-if="c.user?.username === 'codehub-ai'" size="small" type="primary" effect="dark">AI</el-tag>
                 <span class="muted" :title="fmtTime(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
                 <el-tag v-if="c.filePath" size="small" type="warning" effect="plain" class="mono">{{ c.filePath }}:{{ c.lineNumber }}</el-tag>
                 <div class="spacer"></div>
@@ -105,10 +124,12 @@
 </template>
 
 <script setup>
-import { computed, inject, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Copy from '~icons/lucide/copy'
+import Bot from '~icons/lucide/bot'
+import { streamSSE } from '../../utils/sse'
 import api from '../../api'
 import { useUserStore } from '../../stores/user'
 import { fmtTime, timeAgo } from '../../utils/format'
@@ -132,9 +153,16 @@ const reviewVisible = ref(false)
 const reviewComment = ref('')
 const verdict = ref('APPROVED')
 
+const aiRunning = ref(false)
+const aiVisible = ref(false)
+const aiSteps = ref([])
+const aiText = ref('')
+const aiError = ref('')
+let aiAbort = null
+
 const statusLabel = { OPEN: '打开', REVIEWING: '评审中', MERGED: '已合并', REJECTED: '已拒绝', CLOSED: '已关闭' }
 const eventLabel = {
-  CREATED: '发起了PR', COMMENTED: '发表了评论', REVIEW_APPROVED: '审核通过',
+  CREATED: '发起了PR', COMMENTED: '发表了评论', AI_COMMENTED: '发表了 AI 初审意见', REVIEW_APPROVED: '审核通过',
   REVIEW_REJECTED: '审核拒绝', MERGED: '执行了合并', CLOSED: '关闭了PR', REOPENED: '重新打开'
 }
 
@@ -217,10 +245,56 @@ async function doReopen() {
   reloadRepo()
 }
 
-watch(prId, load)
+async function startAiReview() {
+  aiRunning.value = true
+  aiVisible.value = true
+  aiSteps.value = []
+  aiText.value = ''
+  aiError.value = ''
+  aiAbort = new AbortController()
+  try {
+    await streamSSE(`/api/prs/${prId.value}/ai-review`, {
+      signal: aiAbort.signal,
+      onEvent: (event, data) => {
+        if (event === 'tool_call') aiSteps.value.push({ type: 'tool_call', name: data.name, args: data.arguments })
+        else if (event === 'tool_result') aiSteps.value.push({ type: 'tool_result', name: data.name, result: data.result })
+        else if (event === 'delta') aiText.value += data.text
+        else if (event === 'done') {
+          ElMessage.success('AI 初审完成，意见已发表到讨论区')
+          load()
+        } else if (event === 'error') {
+          aiError.value = data.message
+          ElMessage.error('AI 评审失败: ' + data.message)
+        }
+      }
+    })
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      aiError.value = e.message
+      ElMessage.error(e.message)
+    }
+  } finally {
+    aiRunning.value = false
+  }
+}
+
+watch(prId, () => {
+  if (aiAbort) aiAbort.abort()
+  aiVisible.value = false
+  load()
+})
 onMounted(load)
+onBeforeUnmount(() => { if (aiAbort) aiAbort.abort() })
 </script>
 
 <style scoped>
 .comment { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ai-steps { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.ai-step { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+.ai-step .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.ai-text {
+  margin: 10px 0 0; padding: 10px 12px; white-space: pre-wrap; word-break: break-word;
+  font-family: inherit; font-size: 13px; line-height: 1.7;
+  background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); border-radius: 6px;
+}
 </style>

@@ -1,5 +1,6 @@
 package com.codehub.controller;
 
+import com.codehub.agent.AiReviewService;
 import com.codehub.aspect.OpLog;
 import com.codehub.common.Result;
 import com.codehub.dto.DiffDtos.DiffResult;
@@ -14,6 +15,7 @@ import com.codehub.service.PrService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.Map;
@@ -22,6 +24,14 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PrController {
     private final PrService prService;
+    private final AiReviewService aiReviewService;
+
+    /** AI 初审：SSE 流式返回 Agent 执行过程，结束后意见以 AI 身份落评论区 */
+    @GetMapping("/api/prs/{prId}/ai-review")
+    @OpLog(action = "AI_REVIEW")
+    public SseEmitter aiReview(@PathVariable Long prId) {
+        return aiReviewService.start(prId);
+    }
 
     @PostMapping("/api/repos/{repoId}/prs")
     @OpLog(action = "CREATE_PR", repoIdParam = "repoId")

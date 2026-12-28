@@ -158,6 +158,32 @@ public class PrService {
         return c;
     }
 
+    /**
+     * AI 初审评论：由异步线程调用（无 UserContext），权限已在 SSE 请求线程校验。
+     * 与人工评论的关键区别：不触发 OPEN→REVIEWING 状态流转，最终审核权在人。
+     */
+    @Transactional
+    public PrComment aiComment(Long prId, Long aiUserId, String content) {
+        PullRequest pr = getPrOrThrow(prId);
+        assertActive(pr);
+        PrComment c = new PrComment();
+        c.setPrId(prId);
+        c.setUserId(aiUserId);
+        c.setContent(content.trim());
+        c.setCommitSha(pr.getSourceSha());
+        commentMapper.insert(c);
+        PrEvent e = new PrEvent();
+        e.setPrId(prId);
+        e.setUserId(aiUserId);
+        e.setType("AI_COMMENTED");
+        e.setDetail("AI 初审意见");
+        eventMapper.insert(e);
+        notificationService.notifyUsers(participantIds(pr), aiUserId, "PR_AI_REVIEWED",
+                "PR #" + pr.getNumber() + " AI 初审完成", "AI 助教发表了初审意见，请在 PR 讨论区查看",
+                "/repo/" + pr.getRepoId() + "/pr/" + prId);
+        return c;
+    }
+
     public List<Map<String, Object>> listComments(Long prId) {
         PullRequest pr = getPrOrThrow(prId);
         permissionService.check(pr.getRepoId(), RepoRole.GUEST);

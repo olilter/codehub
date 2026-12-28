@@ -14,6 +14,7 @@
         <a href="#workflow" class="chip">① 跟着做一遍</a>
         <a href="#pr" class="chip">② PR 状态机</a>
         <a href="#terms" class="chip">③ 术语速查</a>
+        <router-link to="/coach" class="chip">④ 问 Git 教练</router-link>
       </div>
     </div>
 

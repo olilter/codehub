@@ -6,6 +6,7 @@ const routes = [
   { path: '/repos/new', component: () => import('../views/RepoCreate.vue') },
   { path: '/notifications', component: () => import('../views/Notifications.vue') },
   { path: '/guide', component: () => import('../views/Guide.vue') },
+  { path: '/coach', component: () => import('../views/Coach.vue') },
   {
     path: '/repo/:repoId',
     component: () => import('../views/RepoLayout.vue'),

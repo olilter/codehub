@@ -14,7 +14,7 @@ public class PrEvent {
     private Long id;
     private Long prId;
     private Long userId;
-    /** CREATED/COMMENTED/REVIEW_APPROVED/REVIEW_REJECTED/MERGED/CLOSED/REOPENED */
+    /** CREATED/COMMENTED/AI_COMMENTED/REVIEW_APPROVED/REVIEW_REJECTED/MERGED/CLOSED/REOPENED */
     private String type;
     private String detail;
     private LocalDateTime createdAt;
