@@ -11,6 +11,9 @@ backend/target/
 # 运行时数据（Git 裸仓库存储，启动后自动创建）
 data/repos/
 
+# 本地私密配置（API key 等）
+backend/config/
+
 # 本地工具（Maven 安装包不入库，保留镜像配置 settings.xml）
 tools/apache-maven-3.9.9/
 

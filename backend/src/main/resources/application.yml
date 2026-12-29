@@ -2,6 +2,9 @@ server:
   port: 8080
 
 spring:
+  # 本地私密配置（API key 等），文件不入库；也可用环境变量 CODEHUB_AI_KEY 覆盖
+  config:
+    import: optional:file:./config/ai-local.yml
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/codehub?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -34,7 +37,8 @@ codehub:
     # mock=无密钥联调 | openai=OpenAI兼容端点（阿里Token Plan / Ollama等）
     provider: openai
     base-url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
-    api-key: sk-sp-H.HYMRXP.HRyl.MEQCIDn9NdQOqOiQV52SBbOxKeMHow3jtfP5I-c18YD1F0DCAiBv8qvz6v4ZXiqjeD729ipkVBCcTa4N9flPeZ84PtwOow
+    # 密钥不入库：环境变量 CODEHUB_AI_KEY 或 backend/config/ai-local.yml（已 gitignore）
+    api-key: ${CODEHUB_AI_KEY:}
     model: qwen3.8-flash
     max-steps: 6
     timeout-seconds: 120

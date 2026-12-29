@@ -109,7 +109,7 @@ npm run dev
 ## 七、关键文件索引
 
 - 建表脚本：`backend/src/main/resources/schema.sql`
-- 配置：`backend/src/main/resources/application.yml`（数据库密码、repo-root、JWT 密钥）
+- 配置：`backend/src/main/resources/application.yml`（数据库密码、repo-root、JWT 密钥）。**AI API key 不入库**（2026-12-29 起）：yml 里是 `${CODEHUB_AI_KEY:}`，实际值放 `backend/config/ai-local.yml`（已 gitignore）或环境变量；旧 key 曾泄露进 git 历史，须在服务商控制台轮换
 - Git 推拉通道：`backend/.../git/GitHttpConfig.java`
 - Diff 与合并核心：`backend/.../service/GitDiffService.java`
 - PR 状态机：`backend/.../service/PrService.java`
