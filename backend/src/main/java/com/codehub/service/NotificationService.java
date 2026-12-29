@@ -26,12 +26,17 @@ public class NotificationService {
             Notification n = new Notification();
             n.setUserId(uid);
             n.setType(type);
-            n.setTitle(title);
-            n.setContent(content);
+            n.setTitle(truncate(title, 200));
+            // notification.content 是 VARCHAR(500)，评论正文是 TEXT，不截断会导致整笔事务回滚
+            n.setContent(truncate(content, 500));
             n.setLink(link);
             n.setIsRead(0);
             notificationMapper.insert(n);
         }
+    }
+
+    private static String truncate(String s, int max) {
+        return s != null && s.length() > max ? s.substring(0, max) : s;
     }
 
     public List<Notification> list(Long userId, boolean unreadOnly, int limit) {

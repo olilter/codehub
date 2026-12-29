@@ -26,8 +26,8 @@ public class PrController {
     private final PrService prService;
     private final AiReviewService aiReviewService;
 
-    /** AI 初审：SSE 流式返回 Agent 执行过程，结束后意见以 AI 身份落评论区 */
-    @GetMapping("/api/prs/{prId}/ai-review")
+    /** AI 初审：SSE 流式返回 Agent 执行过程，结束后意见以 AI 身份落评论区（写操作用 POST） */
+    @PostMapping("/api/prs/{prId}/ai-review")
     @OpLog(action = "AI_REVIEW")
     public SseEmitter aiReview(@PathVariable Long prId) {
         return aiReviewService.start(prId);
@@ -74,10 +74,11 @@ public class PrController {
     @PostMapping("/api/prs/{prId}/comments")
     @OpLog(action = "PR_COMMENT")
     public Result<PrComment> comment(@PathVariable Long prId, @Valid @RequestBody PrCommentReq req) {
-        return Result.ok(prService.comment(prId, req.content(), req.filePath(), req.lineNumber(), req.commitSha()));
+        return Result.ok(prService.comment(prId, req.content(), req.filePath(), req.lineNumber(), req.commitSha(), req.side()));
     }
 
     @DeleteMapping("/api/prs/{prId}/comments/{commentId}")
+    @OpLog(action = "DELETE_PR_COMMENT")
     public Result<Void> deleteComment(@PathVariable Long prId, @PathVariable Long commentId) {
         prService.deleteComment(prId, commentId);
         return Result.ok();

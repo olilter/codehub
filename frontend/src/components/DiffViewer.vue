@@ -77,8 +77,14 @@ function changeTag(t) { return { ADD: 'success', DELETE: 'danger', MODIFY: 'warn
 function lineClass(t) { return { ADD: 'diff-add', DELETE: 'diff-del' }[t] || '' }
 
 function commentsFor(f, line) {
-  if (line.type === 'DELETE' || line.newLine == null) return []
-  return props.comments.filter(c => c.filePath === (f.newPath || f.oldPath) && c.lineNumber === line.newLine)
+  const path = f.newPath || f.oldPath
+  // 只渲染锚定在当前diff版本的评论；历史版本评论在讨论区展示，避免行号错位
+  const mine = props.comments.filter(c => c.filePath === path && c.commitSha === props.commitSha)
+  if (line.type === 'DELETE') {
+    return mine.filter(c => c.side === 'OLD' && c.lineNumber === line.oldLine)
+  }
+  if (line.newLine == null) return []
+  return mine.filter(c => c.side !== 'OLD' && c.lineNumber === line.newLine)
 }
 
 function onLineClick(f, line, side) {
@@ -86,7 +92,7 @@ function onLineClick(f, line, side) {
   if (side === 'old' && line.newLine != null) return
   const ln = side === 'new' ? line.newLine : line.oldLine
   if (ln == null) return
-  target.value = { path: f.newPath || f.oldPath, line: ln }
+  target.value = { path: f.newPath || f.oldPath, line: ln, side: side === 'old' ? 'OLD' : 'NEW' }
   commentText.value = ''
   dialogVisible.value = true
 }
@@ -99,6 +105,7 @@ async function submitComment() {
       content: commentText.value,
       filePath: target.value.path,
       lineNumber: target.value.line,
+      side: target.value.side,
       commitSha: props.commitSha
     })
     dialogVisible.value = false

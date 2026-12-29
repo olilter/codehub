@@ -1,6 +1,6 @@
 # CodeHub 项目指令（AGENTS.md）
 
-> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-26。
+> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-29。
 > 与用户交流使用中文。修改代码前先核对第五节"已踩过的坑"，避免重复犯错。
 
 ## 一、项目背景
@@ -16,11 +16,11 @@
 ## 二、项目位置与环境
 
 - **项目唯一副本**：`E:\IDEA\codehub`（Documents 下的旧副本已删除，勿再引用旧路径）
-- **技术栈**：Spring Boot 3.2.5 + JGit 7.1 + MyBatis-Plus 3.5.6 + MySQL 5.7 + JWT(jjwt) + Vue 3 + Vite 6 + Element Plus + Pinia + ECharts + highlight.js
+- **技术栈**：Spring Boot 3.2.12 + JGit 7.1 + MyBatis-Plus 3.5.6 + MySQL 5.7 + JWT(jjwt) + Vue 3 + Vite 6 + Element Plus + Pinia + ECharts + highlight.js
 - **环境**：
   - JDK 17：`C:\Program Files\Java\jdk-17`（IDEA 中 SDK 名为 "17"）
   - Maven 3.9.9：`E:\IDEA\codehub\tools\apache-maven-3.9.9`（阿里云镜像配置 `tools\settings.xml`）
-  - MySQL 5.7：本机服务 MySQL57 自启，localhost:3306，**root / 123456**，数据库名 **codehub**（11 张表）
+  - MySQL 5.7：本机服务 MySQL57 自启，localhost:3306，root，**口令已移出仓库**（2026-12-29 起在 `backend/config/secrets-local.yml`，不入库），数据库名 **codehub**（12 张表，含 agent_task）
   - Node 24 + npm（前端依赖用 npmmirror 镜像安装）
   - IDEA 2025.2.3：`E:\IntelliJ IDEA 2025.2.3`（机器上另有 OpenJDK 25，**本项目必须用 JDK 17**）
 - **目录**：`backend/`（Spring Boot）、`frontend/`（Vue）、`data/repos/`（Git 裸仓库存储）、`tools/`（Maven+镜像配置）
@@ -70,6 +70,9 @@ npm run dev
 
 **前端页面**：登录/注册、工作台（统计卡+仓库卡片网格）、建仓、仓库布局（9 个图标标签页）、代码浏览（高亮）、提交历史/详情、分支标签、PR 列表/发起/详情（讨论+Diff+时间线）、Issue 列表/详情、成员、统计、日志、设置、通知、新手指引。
 
+| **健壮性修复批次**（2026-12-29，16 项审计问题全部修复，35 项接口/Git 实测 + 浏览器 UI 冒烟全过，**未提交**） | ① Issue 取消指派/重开 null 写入（lambdaUpdate 显式 set）② 通知 content 统一截断 500（评论 TEXT 不再拖垮整笔事务）③ **合并两阶段**：GitDiffService.planMerge（建提交对象不动引用）→ DB 写 MERGED → applyMerge（推进引用），失败事务回滚无脏状态；merge 前 isMergedInto 幂等检查，残留状态补记不造重复合并提交；合并通知 try/catch 不拖累主流程 ④ 统计总提交数/贡献者改全分支+标签完整遍历（TOPO+时间序），趋势仍 30 天窗口 ⑤ 公开仓库匿名浏览：RepoController detail/members 加 @Anonymous（Code/Stats/PR/Issue 读接口原本已有）⑥ Git 通道匿名可 clone 公开仓库（filter 放行→resolver 按 visibility 授 GUEST），推送仍须 DEVELOPER ⑦ **ReceivePack PreReceiveHook 保护默认分支**：禁删除、禁非快进强推（与网页端对等）⑧ 仓库删除=deleted 写自身 id（避同名唯一键冲突，repo.deleted 已改 BIGINT）+ 磁盘目录归档改名 `.deleted-{id}`，同名可重建 ⑨ PR/Issue 取号：RepoMapper.lockForNumber 行锁串行 + **事务 READ_COMMITTED**（RR 快照读会让行锁失效）+ DuplicateKey 重试兜底 ⑩ 行评版本锚定：pr_comment 加 side 列（OLD/NEW），DiffResult 加 headSha；DiffViewer 只渲染 commitSha=当前 diff 头的评论，删除行按 OLD+旧行号渲染；过期行评转讨论区带"历史版本"标签；PrDetail 各请求独立容错 ⑪ 关闭/重开按钮仅作者或 ADMIN+ 可见；删除仓库危险区仅 OWNER 可见 ⑫ 源分支被删的 PR：diff 回退发起时 sourceSha，页面不再一断全断 ⑬ >2MB 预览显式 getSize 检查返 400 友好提示；RepoLayout 加载失败显示错误卡片不再死转圈 ⑭ OpLogAspect 从 prId/issueId 反查 repoId，PR/Issue 操作入仓库日志；deleteComment 补 @OpLog ⑮ 教练真实停止：/api/coach/stop + 代际令牌（stop 立即释放会话，旧线程不影响新提问）；AI 初审 insert/submit 失败释放 running 标记（不再永久 409）⑯ **AuthInterceptor 身份泄漏修复**：实现 AsyncHandlerInterceptor，SSE 异步启动即清 UserContext + preHandle 开头兜底清（否则线程复用把上个用户身份带给匿名请求）。**数据库迁移已对运行库执行**：pr_comment.side、repo.deleted BIGINT |
+| **安全批+工程快赢**（2026-12-29，44 项实测全过含 35 项回归，**未提交**） | JWT 密钥/DB 口令移出仓库（secrets-local.yml，模板入库），JWT 72h→24h，密钥缺失启动即失败；stats 不再返回 recentLogs（匿名可见日志漏洞）；userInfo 剥离 email（/me 保留）；CORS 收紧 localhost:5173；登录/注册单 IP 限流 20 次/分（RateLimitFilter）；密码下限 8 位；注册错误不明示用户名存在；500 不回传内部消息；日志 debug→info；OpLog 参数脱敏截断；Git 通道统一"不存在或无权"防探测；建仓响应去 diskPath；安全响应头（后端 Filter+Vite dev headers 含 CSP，浏览器实测星图/统计/工作台零报错）；**设置页改默认分支同步裸仓库 HEAD+校验分支存在**；AI 初审 GET→POST；**Boot 3.2.5→3.2.12**（3.2 线最终补丁，全量回归无异常）；前后端版本统一 2.1.0；新增 README/CHANGELOG/LICENSE(MIT)/配置模板；AGENTS.md 校正（AI 已完成/12 表）。**用户待办：阿里控制台轮换旧 AI key** |
+
 ## 五、已踩过的坑（重要）
 
 1. **JGit 版本**：6.x 的 http.server 用 javax.servlet，与 Spring Boot 3 不兼容 → 必须用 **JGit 7.x**（jakarta）
@@ -97,6 +100,12 @@ npm run dev
 23. **watch(ref(数组)) 默认浅监听**（2026-12-26）：push/splice 原地改数组不触发回调，详情永不加载且无报错 → 监听选中数组这类原地 mutate 的 ref 必须 `{ deep: true }`
 24. **内置浏览器 a11y 快照偶发漏掉 el-dialog footer/输入框**（2026-12-26）：DOM 里可见但快照无 ref，且同名 textbox 带 label 名（如 textbox "标题"）而非 placeholder → 匹配 ref 时别只按 placeholder 正则；拿不到 ref 可用键盘焦点链（Tab 到按钮+Enter）兜底
 25. **git push 报 `RPC failed; HTTP 502` + `send-pack: unexpected disconnect`**（2026-12-26 真踩到）：读操作（ls-remote/fetch）正常、只有 push 挂，增大 http.postBuffer、强制 HTTP/1.1 均无效 → **`git push --no-thin origin main` 一次成功**（thin pack 协商被网关掐断）。遇到同样报错先试 --no-thin，别反复裸重试
+26. **MyBatis-Plus `updateById` 默认忽略 null 字段**（2026-12-29 真踩到）：Issue 取消指派（assigneeId=null）、重开任务（closedAt=null）接口返回成功但数据库没变，刷新后原值还在 → 凡是需要把字段**写成 null** 的更新，一律用 `Wrappers.lambdaUpdate().eq(id).set(字段, null)` 显式 set，别用 `updateById(实体)`。已修 IssueService.assign/changeStatus；其余 updateById 调用排查过无此风险
+27. **MySQL RR 隔离级别下行锁串行化失效**（2026-12-29）：`SELECT ... FOR UPDATE` 是锁定读（读最新已提交），但同事务内普通 SELECT 仍用事务快照 → 拿到锁后取号读到的还是旧 max，重试也读快照，并发创建照样撞唯一键 → 取号事务标 `@Transactional(isolation = READ_COMMITTED)`（IssueService/PrService.create 已改）
+28. **JGit `ObjectLoader.getBytes(limit)` 对松散对象不抛 LargeObjectException**（2026-12-29）：3MB 文件照样整块返回，limit 形同虚设 → 大小限制必须自己 `loader.getSize() > 阈值` 先检查（GitBrowseService.getBlob 已改）
+29. **SSE 异步请求不走 afterCompletion，ThreadLocal 身份泄漏**（2026-12-29 浏览器实测抓到）：异步启动时 Spring 调 `afterConcurrentHandlingStarted` 而非 afterCompletion，Tomcat 线程带着 UserContext 被复用 → 匿名请求读到上个用户身份（公开仓库显示"拥有者"+管理标签页，安全漏洞）→ AuthInterceptor 改实现 **AsyncHandlerInterceptor**（注意不是 HandlerInterceptor，后者没有该方法），异步启动即清 + preHandle 开头兜底清
+30. **JGit 7 推送拒绝 API**（2026-12-29）：`ReceivePack.sendError` 只收 String；`ReceiveCommand.reject(IOException)` 是包私有 → 逐条拒绝用 `cmd.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "原因")`
+31. **Windows 凭据管理器污染"匿名"git 测试**（2026-12-29）：用户练手 push 过 localhost:8080，凭据已缓存 → 不带账号的 clone/push 实际自动带凭据，匿名测试假通过/假失败 → 匿名 git 命令一律加 `-c credential.helper=` 禁用助手
 
 ## 六、前端设计风格
 
@@ -109,7 +118,7 @@ npm run dev
 ## 七、关键文件索引
 
 - 建表脚本：`backend/src/main/resources/schema.sql`
-- 配置：`backend/src/main/resources/application.yml`（数据库密码、repo-root、JWT 密钥）。**AI API key 不入库**（2026-12-29 起）：yml 里是 `${CODEHUB_AI_KEY:}`，实际值放 `backend/config/ai-local.yml`（已 gitignore）或环境变量；旧 key 曾泄露进 git 历史，须在服务商控制台轮换
+- 配置：`backend/src/main/resources/application.yml`（repo-root 等非敏感项）。**敏感信息全部不入库**（2026-12-29 起）：AI key `${CODEHUB_AI_KEY:}`、JWT 密钥 `${CODEHUB_JWT_SECRET:}`（有效期 24h）、数据库口令 `${CODEHUB_DB_PASSWORD:}`，实际值放 `backend/config/ai-local.yml` / `secrets-local.yml`（已 gitignore，模板 `*.yml.example` 入库）或环境变量。**旧 AI key 与旧 JWT 密钥曾泄露进 git 历史：AI key 须在服务商控制台轮换（用户操作，尚未确认完成）；JWT 密钥已换新，旧令牌全部失效**
 - Git 推拉通道：`backend/.../git/GitHttpConfig.java`
 - Diff 与合并核心：`backend/.../service/GitDiffService.java`
 - PR 状态机：`backend/.../service/PrService.java`
@@ -127,10 +136,7 @@ npm run dev
 
 ## 八、待办 / 下一步
 
-1. **AI 辅助评审**（用户已确认后期加，当前未做）：
-   - 定位"AI 初审意见"，PR 页面按钮触发，意见以特殊身份展示在评论区，**不进入状态机**（最终审核权在人）
-   - 注意与"私有化/数据自主可控"卖点的冲突 → 支持 **Ollama 本地模型** + 可配置开关（接口抽象层，兼容 OpenAI 格式 API）
-   - 写进开题报告作为扩展功能，让老师认可
+1. **AI 辅助评审**（✅ 已完成，2.0 提交 02c70d6）：AI 初审 Agent（ReAct+SSE 直播，codehub-ai 身份落评论，**不进入状态机**）+ MCP Server（只读工具）+ Git 教练 RAG 对话均已实现。OpenAI 兼容端点抽象（阿里 Token Plan / Ollama 本地均可），provider=mock 可无密钥联调。**遗留边界**：AI 状态单进程内存（单实例部署适用）、教练无额度限制、云端模型会收到 diff/按需文件（本地 Ollama 可解）
 2. **开题报告**（2027-01-22 前）：明确"核心完整实现 + 辅助简化实现 + AI 扩展"边界
 3. **论文素材**：双存储架构图、PR 状态机图、in-core 合并时序图、Smart HTTP 认证流程；答辩核心问答"Git 自带合并，项目做了什么"→ 托管协议接入/权限隔离/评审流程建模/差异可视化是项目工作，合并算法复用 JGit
 4. **答辩演示线**：建仓 → git push → 发 PR → 行级评论 → 审核 → 合并（冲突 PR 演示拒绝）

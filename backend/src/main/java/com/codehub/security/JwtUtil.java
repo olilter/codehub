@@ -16,7 +16,11 @@ public class JwtUtil {
     private final long expireMillis;
 
     public JwtUtil(CodeHubProperties props) {
-        this.key = Keys.hmacShaKeyFor(props.getJwt().getSecret().getBytes(StandardCharsets.UTF_8));
+        String secret = props.getJwt().getSecret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT 密钥未配置：请设置环境变量 CODEHUB_JWT_SECRET 或 backend/config/secrets-local.yml");
+        }
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expireMillis = props.getJwt().getExpireHours() * 3600_000L;
     }
 

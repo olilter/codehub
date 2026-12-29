@@ -18,6 +18,8 @@ public class PrComment {
     private String content;
     private String filePath;
     private Integer lineNumber;
+    /** OLD=删除行(旧行号) / NEW=新增或上下文行(新行号) */
+    private String side;
     private String commitSha;
     private LocalDateTime createdAt;
     @TableLogic

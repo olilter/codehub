@@ -26,12 +26,12 @@
             <el-button v-if="!isAuthor" type="success" @click="reviewDialog('APPROVED')">审核通过</el-button>
             <el-button v-if="!isAuthor" type="danger" @click="reviewDialog('REJECTED')">拒绝</el-button>
             <el-button v-if="canMerge" type="primary" :disabled="preview && !preview.clean" @click="doMerge">执行合并</el-button>
-            <el-button @click="doClose">关闭PR</el-button>
+            <el-button v-if="isAuthor || canAdmin" @click="doClose">关闭PR</el-button>
             <el-button type="primary" plain :icon="Bot" :loading="aiRunning" @click="startAiReview">AI 初审</el-button>
           </template>
           <span v-if="!canMerge && canDevelop" class="muted">需最新审核结论为"通过"后才能合并</span>
         </div>
-        <div class="flex" style="margin-top:12px" v-else-if="canDevelop && (pr.status === 'CLOSED' || pr.status === 'REJECTED')">
+        <div class="flex" style="margin-top:12px" v-else-if="(isAuthor || canAdmin) && (pr.status === 'CLOSED' || pr.status === 'REJECTED')">
           <el-button @click="doReopen">重新打开</el-button>
         </div>
         <div v-if="pr.mergeSha" class="muted" style="margin-top:8px">
@@ -68,6 +68,7 @@
                 <el-tag v-if="c.user?.username === 'codehub-ai'" size="small" type="primary" effect="dark">AI</el-tag>
                 <span class="muted" :title="fmtTime(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
                 <el-tag v-if="c.filePath" size="small" type="warning" effect="plain" class="mono">{{ c.filePath }}:{{ c.lineNumber }}</el-tag>
+                <el-tag v-if="c.filePath && c.commitSha !== diffHeadSha" size="small" type="info" effect="plain">历史版本</el-tag>
                 <div class="spacer"></div>
                 <el-button v-if="canDelete(c)" size="small" text type="danger" @click="delComment(c)">删除</el-button>
               </div>
@@ -107,7 +108,10 @@
         <el-tab-pane :label="`文件变更 (${diff?.fileCount ?? 0})`" name="diff">
           <div class="card" v-if="diff">
             <DiffViewer :diff="diff" :comments="comments" :can-comment="canDevelop && active"
-                        :commit-sha="pr.sourceSha" @comment="postLineComment" />
+                        :commit-sha="diff.headSha" @comment="postLineComment" />
+          </div>
+          <div class="card" v-else>
+            <el-empty description="差异加载失败（源分支可能已被删除）" :image-size="60" />
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -169,7 +173,8 @@ const eventLabel = {
 const prId = computed(() => route.params.prId)
 const active = computed(() => pr.value && ['OPEN', 'REVIEWING'].includes(pr.value.status))
 const isAuthor = computed(() => pr.value?.author?.id === store.user?.id)
-const generalComments = computed(() => comments.value.filter(c => !c.filePath))
+const diffHeadSha = computed(() => diff.value?.headSha)
+const generalComments = computed(() => comments.value.filter(c => !c.filePath || c.commitSha !== diffHeadSha.value))
 const canMerge = computed(() => {
   if (!active.value) return false
   if (!(isAuthor.value || canAdmin.value)) return false
@@ -187,9 +192,12 @@ function copySha() {
 
 async function load() {
   pr.value = await api.get(`/prs/${prId.value}`)
-  comments.value = await api.get(`/prs/${prId.value}/comments`)
-  diff.value = await api.get(`/prs/${prId.value}/diff`)
-  if (active.value) preview.value = await api.get(`/prs/${prId.value}/merge-preview`)
+  // 各部分独立容错：源分支被删等情况下 diff/preview 失败不影响详情与讨论展示
+  try { comments.value = await api.get(`/prs/${prId.value}/comments`) } catch { comments.value = [] }
+  try { diff.value = await api.get(`/prs/${prId.value}/diff`) } catch { diff.value = null }
+  if (active.value) {
+    try { preview.value = await api.get(`/prs/${prId.value}/merge-preview`) } catch { preview.value = null }
+  }
 }
 
 async function postComment() {
@@ -254,6 +262,7 @@ async function startAiReview() {
   aiAbort = new AbortController()
   try {
     await streamSSE(`/api/prs/${prId.value}/ai-review`, {
+      method: 'POST',
       signal: aiAbort.signal,
       onEvent: (event, data) => {
         if (event === 'tool_call') aiSteps.value.push({ type: 'tool_call', name: data.name, args: data.arguments })

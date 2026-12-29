@@ -20,11 +20,13 @@ public class IssueService {
     private final IssueMapper issueMapper;
     private final IssueCommentMapper commentMapper;
     private final RepoMemberMapper memberMapper;
+    private final RepoMapper repoMapper;
     private final PermissionService permissionService;
     private final NotificationService notificationService;
     private final AuthService authService;
 
-    @Transactional
+    // READ_COMMITTED：取号须读到最新已提交值，RR 快照读会让行锁串行化失效
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Issue create(Long repoId, String title, String content, Long assigneeId) {
         permissionService.check(repoId, RepoRole.DEVELOPER);
         if (title == null || title.isBlank()) {
@@ -35,13 +37,25 @@ public class IssueService {
         }
         Issue issue = new Issue();
         issue.setRepoId(repoId);
-        issue.setNumber(nextNumber(repoId));
         issue.setTitle(title.trim());
         issue.setContent(content);
         issue.setStatus("OPEN");
         issue.setAuthorId(UserContext.userId());
         issue.setAssigneeId(assigneeId);
-        issueMapper.insert(issue);
+        // 锁仓库行串行取号，并发创建不会撞唯一键
+        repoMapper.lockForNumber(repoId);
+        // 并发创建时 max+1 可能撞唯一键，重试重新取号
+        for (int attempt = 0; ; attempt++) {
+            issue.setNumber(nextNumber(repoId));
+            try {
+                issueMapper.insert(issue);
+                break;
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                if (attempt >= 2) {
+                    throw new BizException(409, "任务编号分配冲突，请重试");
+                }
+            }
+        }
         if (assigneeId != null) {
             notificationService.notifyUsers(List.of(assigneeId), UserContext.userId(), "ISSUE_ASSIGNED",
                 "你被指派了任务 #" + issue.getNumber(), title, "/repo/" + repoId + "/issue/" + issue.getId());
@@ -109,8 +123,10 @@ public class IssueService {
         if (assigneeId != null) {
             checkMember(issue.getRepoId(), assigneeId);
         }
-        issue.setAssigneeId(assigneeId);
-        issueMapper.updateById(issue);
+        // updateById 默认忽略 null 字段，取消指派必须显式 set null
+        issueMapper.update(null, Wrappers.<Issue>lambdaUpdate()
+                .eq(Issue::getId, issueId)
+                .set(Issue::getAssigneeId, assigneeId));
         if (assigneeId != null) {
             notificationService.notifyUsers(List.of(assigneeId), UserContext.userId(), "ISSUE_ASSIGNED",
                     "你被指派了任务 #" + issue.getNumber(), issue.getTitle(),
@@ -125,9 +141,11 @@ public class IssueService {
         if (!"OPEN".equals(status) && !"CLOSED".equals(status)) {
             throw new BizException(400, "状态必须为 OPEN 或 CLOSED");
         }
-        issue.setStatus(status);
-        issue.setClosedAt("CLOSED".equals(status) ? LocalDateTime.now() : null);
-        issueMapper.updateById(issue);
+        // 重开时 closedAt 需写回 null，updateById 会忽略 null 字段
+        issueMapper.update(null, Wrappers.<Issue>lambdaUpdate()
+                .eq(Issue::getId, issueId)
+                .set(Issue::getStatus, status)
+                .set(Issue::getClosedAt, "CLOSED".equals(status) ? LocalDateTime.now() : null));
     }
 
     private Issue getOrThrow(Long issueId) {

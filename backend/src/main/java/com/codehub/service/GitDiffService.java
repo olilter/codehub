@@ -56,7 +56,7 @@ public class GitDiffService {
                 baseRef = "(empty)";
             }
             return computeDiff(repository, oldIter, treeParser(repository, commit.getTree().getId()),
-                    baseRef, commit.name());
+                    baseRef, commit.name(), commit.name());
         } catch (IOException | IllegalArgumentException e) {
             throw new BizException(500, "计算提交差异失败: " + e.getMessage());
         }
@@ -79,7 +79,7 @@ public class GitDiffService {
             return computeDiff(repository,
                     treeParser(repository, baseCommit.getTree().getId()),
                     treeParser(repository, headCommit.getTree().getId()),
-                    baseBranch, headBranch);
+                    baseBranch, headBranch, headId.name());
         } catch (IOException e) {
             throw new BizException(500, "计算分支差异失败: " + e.getMessage());
         }
@@ -112,11 +112,12 @@ public class GitDiffService {
     }
 
     /**
-     * 执行合并：冲突检测通过后创建合并提交并更新目标分支引用。
-     * RefUpdate 带期望旧值，并发推送导致目标分支前进时合并失败，保证一致性。
+     * 合并第一阶段：in-core 三方合并并写入合并提交对象，但不推进分支引用。
+     * 调用方可先完成数据库写入，再执行 applyMerge；任一步失败都不会留下"引用已推进但记录未更新"的脏状态。
+     * 未应用引用的合并提交对象是无害的悬空对象，会被 git gc 回收。
      */
-    public String merge(Repo repo, String sourceBranch, String targetBranch,
-                        PersonIdent committer, String message) {
+    public MergePlan planMerge(Repo repo, String sourceBranch, String targetBranch,
+                               PersonIdent committer, String message) {
         try (Repository repository = browseService.open(repo); RevWalk rw = new RevWalk(repository)) {
             ObjectId sourceId = browseService.resolveCommit(repository, sourceBranch);
             ObjectId targetId = browseService.resolveCommit(repository, targetBranch);
@@ -127,10 +128,8 @@ public class GitDiffService {
             if (!merger.merge(target, source)) {
                 throw new BizException(409, "存在合并冲突，无法自动合并: " + String.join(", ", merger.getUnmergedPaths()));
             }
-            ObjectId resultTreeId = merger.getResultTreeId();
-
             CommitBuilder cb = new CommitBuilder();
-            cb.setTreeId(resultTreeId);
+            cb.setTreeId(merger.getResultTreeId());
             cb.setParentIds(targetId, sourceId);
             cb.setAuthor(committer);
             cb.setCommitter(committer);
@@ -140,10 +139,19 @@ public class GitDiffService {
                 mergeCommitId = inserter.insert(cb);
                 inserter.flush();
             }
+            return new MergePlan(mergeCommitId, targetId);
+        } catch (IOException e) {
+            throw new BizException(500, "执行合并失败: " + e.getMessage());
+        }
+    }
 
+    /** 合并第二阶段：推进目标分支引用。带期望旧值，并发推送导致目标分支前进时失败。 */
+    public void applyMerge(Repo repo, String targetBranch, MergePlan plan,
+                           PersonIdent committer, String message) {
+        try (Repository repository = browseService.open(repo)) {
             RefUpdate ru = repository.updateRef(Constants.R_HEADS + targetBranch);
-            ru.setExpectedOldObjectId(targetId);
-            ru.setNewObjectId(mergeCommitId);
+            ru.setExpectedOldObjectId(plan.targetId());
+            ru.setNewObjectId(plan.mergeCommitId());
             ru.setRefLogIdent(committer);
             ru.setRefLogMessage("merge: " + message, false);
             RefUpdate.Result result = ru.update();
@@ -151,11 +159,12 @@ public class GitDiffService {
                     && result != RefUpdate.Result.NO_CHANGE && result != RefUpdate.Result.FORCED) {
                 throw new BizException(409, "目标分支已更新，合并失败(" + result + ")，请刷新后重试");
             }
-            return mergeCommitId.name();
         } catch (IOException e) {
-            throw new BizException(500, "执行合并失败: " + e.getMessage());
+            throw new BizException(500, "更新分支引用失败: " + e.getMessage());
         }
     }
+
+    public record MergePlan(ObjectId mergeCommitId, ObjectId targetId) {}
 
     public record MergePreview(boolean clean, boolean alreadyUpToDate,
                                List<String> conflicts, String sourceSha, String targetSha) {}
@@ -171,7 +180,7 @@ public class GitDiffService {
     }
 
     private DiffResult computeDiff(Repository repository, AbstractTreeIterator oldIter,
-                                   AbstractTreeIterator newIter, String baseRef, String headRef) throws IOException {
+                                   AbstractTreeIterator newIter, String baseRef, String headRef, String headSha) throws IOException {
         List<FileDiff> files = new ArrayList<>();
         int totalAdd = 0, totalDel = 0;
         try (DiffFormatter formatter = new DiffFormatter(DisabledOutputStream.INSTANCE)) {
@@ -197,7 +206,7 @@ public class GitDiffService {
                 totalDel += parsed.deletions;
             }
         }
-        return new DiffResult(baseRef, headRef, files.size(), totalAdd, totalDel, files);
+        return new DiffResult(baseRef, headRef, headSha, files.size(), totalAdd, totalDel, files);
     }
 
     private record ParsedFile(List<DiffHunk> hunks, int additions, int deletions) {}

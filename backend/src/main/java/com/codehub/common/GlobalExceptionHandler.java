@@ -27,6 +27,7 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public Result<Void> other(Exception e) {
         log.error("系统异常", e);
-        return Result.fail(500, "服务器内部错误: " + e.getMessage());
+        // 内部异常细节只进服务端日志，不回传客户端
+        return Result.fail(500, "服务器内部错误，请稍后重试");
     }
 }

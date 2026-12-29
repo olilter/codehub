@@ -17,6 +17,13 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    // 开发态页面安全头；生产由反向代理统一添加（含 HSTS）
+    headers: {
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://localhost:5173; frame-ancestors 'none'; base-uri 'self'"
+    },
     proxy: {
       '/api': { target: 'http://localhost:8080', changeOrigin: true },
       '/git': { target: 'http://localhost:8080', changeOrigin: true }

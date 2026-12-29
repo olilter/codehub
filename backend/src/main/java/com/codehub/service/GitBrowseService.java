@@ -109,6 +109,9 @@ public class GitBrowseService {
                         throw new BizException(404, "文件不存在: " + filePath);
                     }
                     ObjectLoader loader = repository.open(tw.getObjectId(0));
+                    if (loader.getSize() > 2 * 1024 * 1024) {
+                        throw new BizException(400, "文件超过 2MB，暂不支持在线预览，请 clone 到本地查看");
+                    }
                     byte[] bytes = loader.getBytes(2 * 1024 * 1024);
                     if (org.eclipse.jgit.diff.RawText.isBinary(bytes)) {
                         return new BlobContent(filePath, loader.getSize(), true,
@@ -222,6 +225,23 @@ public class GitBrowseService {
             }
         } catch (IOException e) {
             throw new BizException(500, "创建分支失败: " + e.getMessage());
+        }
+    }
+
+    /** 切换默认分支：校验分支存在，并把裸仓库 HEAD 指过去（clone 检出随之改变） */
+    public void changeDefaultBranch(Repo repo, String branch) {
+        validateRefName(branch);
+        try (Repository repository = open(repo)) {
+            if (repository.exactRef(Constants.R_HEADS + branch) == null) {
+                throw new BizException(400, "分支不存在: " + branch);
+            }
+            RefUpdate ru = repository.updateRef(Constants.HEAD);
+            RefUpdate.Result r = ru.link(Constants.R_HEADS + branch);
+            if (r == RefUpdate.Result.REJECTED || r == RefUpdate.Result.LOCK_FAILURE) {
+                throw new BizException(500, "切换默认分支失败: " + r);
+            }
+        } catch (IOException e) {
+            throw new BizException(500, "切换默认分支失败: " + e.getMessage());
         }
     }
 

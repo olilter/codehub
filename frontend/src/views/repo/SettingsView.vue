@@ -21,9 +21,9 @@
       </el-form-item>
     </el-form>
     <el-divider />
-    <div class="danger-zone">
+    <div class="danger-zone" v-if="myRole === 'OWNER'">
       <h4 style="margin-top:0;color:#f85149">危险操作</h4>
-      <p class="muted">删除仓库后列表不再展示（磁盘数据保留，可联系管理员恢复）。仅拥有者可操作。</p>
+      <p class="muted">删除仓库后列表不再展示（磁盘数据归档保留，可联系管理员恢复）。仅拥有者可操作。</p>
       <el-button type="danger" @click="del">删除仓库</el-button>
     </div>
   </div>
@@ -37,6 +37,7 @@ import api from '../../api'
 
 const repo = inject('repo')
 const repoId = inject('repoId')
+const myRole = inject('myRole')
 const reloadRepo = inject('reloadRepo')
 const router = useRouter()
 const branches = ref([])

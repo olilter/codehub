@@ -30,7 +30,7 @@
             <el-form-item><el-input v-model="regForm.username" placeholder="用户名（字母开头，3-30位）" size="large" :prefix-icon="User" /></el-form-item>
             <el-form-item><el-input v-model="regForm.nickname" placeholder="昵称（可选）" size="large" /></el-form-item>
             <el-form-item><el-input v-model="regForm.email" placeholder="邮箱（可选）" size="large" /></el-form-item>
-            <el-form-item><el-input v-model="regForm.password" type="password" placeholder="密码（至少6位）" size="large" show-password :prefix-icon="Lock" /></el-form-item>
+            <el-form-item><el-input v-model="regForm.password" type="password" placeholder="密码（至少8位）" size="large" show-password :prefix-icon="Lock" /></el-form-item>
             <el-button type="primary" size="large" style="width:100%" :loading="loading" @click="doRegister">注册并登录</el-button>
           </el-form>
         </el-tab-pane>

@@ -25,7 +25,7 @@ public class Requests {
     public record CreatePrReq(@NotBlank String title, String description,
                               @NotBlank String sourceBranch, @NotBlank String targetBranch) {}
 
-    public record PrCommentReq(@NotBlank String content, String filePath, Integer lineNumber, String commitSha) {}
+    public record PrCommentReq(@NotBlank String content, String filePath, Integer lineNumber, String commitSha, String side) {}
 
     public record ReviewReq(@NotBlank String verdict, String comment) {}
 

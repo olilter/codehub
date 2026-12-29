@@ -9,7 +9,9 @@ import com.codehub.security.PermissionService;
 import com.codehub.security.RepoRole;
 import com.codehub.security.UserContext;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jgit.lib.PersonIdent;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +25,7 @@ import java.util.*;
  * OPEN/REVIEWING --(作者或管理员关闭)--> CLOSED --(重开)--> OPEN
  * 全过程评论、审核意见与状态变更写入 pr_event 留痕。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PrService {
@@ -31,13 +34,15 @@ public class PrService {
     private final PrReviewMapper reviewMapper;
     private final PrEventMapper eventMapper;
     private final RepoMemberMapper memberMapper;
+    private final RepoMapper repoMapper;
     private final PermissionService permissionService;
     private final GitBrowseService browseService;
     private final GitDiffService diffService;
     private final NotificationService notificationService;
     private final AuthService authService;
 
-    @Transactional
+    // READ_COMMITTED：取号须读到最新已提交值，RR 快照读会让行锁串行化失效
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public PullRequest create(Long repoId, String title, String description,
                               String sourceBranch, String targetBranch) {
         Repo repo = permissionService.check(repoId, RepoRole.DEVELOPER);
@@ -64,7 +69,6 @@ public class PrService {
         }
         PullRequest pr = new PullRequest();
         pr.setRepoId(repoId);
-        pr.setNumber(nextNumber(repoId));
         pr.setTitle(title.trim());
         pr.setDescription(description);
         pr.setSourceBranch(sourceBranch);
@@ -72,7 +76,20 @@ public class PrService {
         pr.setSourceSha(sourceSha);
         pr.setStatus("OPEN");
         pr.setAuthorId(UserContext.userId());
-        prMapper.insert(pr);
+        // 锁仓库行串行取号，并发创建不会撞唯一键
+        repoMapper.lockForNumber(repoId);
+        // 并发创建时 max+1 可能撞唯一键，重试重新取号
+        for (int attempt = 0; ; attempt++) {
+            pr.setNumber(nextNumber(repoId));
+            try {
+                prMapper.insert(pr);
+                break;
+            } catch (DuplicateKeyException e) {
+                if (attempt >= 2) {
+                    throw new BizException(409, "PR编号分配冲突，请重试");
+                }
+            }
+        }
         addEvent(pr.getId(), "CREATED", sourceBranch + " → " + targetBranch);
 
         notificationService.notifyUsers(adminIds(repoId), UserContext.userId(), "PR_CREATED",
@@ -115,7 +132,15 @@ public class PrService {
         if ("MERGED".equals(pr.getStatus()) && pr.getMergeSha() != null) {
             return diffService.diffCommit(repo, pr.getMergeSha());
         }
-        return diffService.diffBranches(repo, pr.getTargetBranch(), pr.getSourceBranch());
+        try {
+            return diffService.diffBranches(repo, pr.getTargetBranch(), pr.getSourceBranch());
+        } catch (BizException e) {
+            // 源分支被删时退回发起时快照，保证历史PR仍可评审
+            if (e.getCode() == 404 && pr.getSourceSha() != null) {
+                return diffService.diffBranches(repo, pr.getTargetBranch(), pr.getSourceSha());
+            }
+            throw e;
+        }
     }
 
     public GitDiffService.MergePreview mergePreview(Long prId) {
@@ -127,7 +152,7 @@ public class PrService {
     // ---------- 评论（总体 + 行级） ----------
 
     @Transactional
-    public PrComment comment(Long prId, String content, String filePath, Integer lineNumber, String commitSha) {
+    public PrComment comment(Long prId, String content, String filePath, Integer lineNumber, String commitSha, String side) {
         PullRequest pr = getPrOrThrow(prId);
         permissionService.check(pr.getRepoId(), RepoRole.DEVELOPER);
         assertActive(pr);
@@ -143,6 +168,7 @@ public class PrService {
         c.setContent(content.trim());
         c.setFilePath(filePath);
         c.setLineNumber(lineNumber);
+        c.setSide(filePath == null ? null : ("OLD".equals(side) ? "OLD" : "NEW"));
         c.setCommitSha(commitSha != null ? commitSha : pr.getSourceSha());
         commentMapper.insert(c);
         addEvent(prId, "COMMENTED", filePath != null ? filePath + ":" + lineNumber : "总体评论");
@@ -195,6 +221,7 @@ public class PrService {
             m.put("content", c.getContent());
             m.put("filePath", c.getFilePath());
             m.put("lineNumber", c.getLineNumber());
+            m.put("side", c.getSide());
             m.put("commitSha", c.getCommitSha());
             m.put("createdAt", c.getCreatedAt());
             m.put("user", authService.userInfo(authService.getById(c.getUserId())));
@@ -274,17 +301,36 @@ public class PrService {
                         ? user.getUsername() + "@codehub.local" : user.getEmail());
         String message = "Merge PR #" + pr.getNumber() + ": " + pr.getTitle()
                 + " (" + pr.getSourceBranch() + " → " + pr.getTargetBranch() + ")";
-        String mergeSha = diffService.merge(repo, pr.getSourceBranch(), pr.getTargetBranch(), ident, message);
-
+        var preview = diffService.previewMerge(repo, pr.getSourceBranch(), pr.getTargetBranch());
+        String mergeSha;
+        GitDiffService.MergePlan plan = null;
+        if (preview.alreadyUpToDate()) {
+            // 源分支已并入目标（如此前合并成功但DB回滚的残留状态）：补记合并，不造重复合并提交
+            mergeSha = preview.targetSha();
+        } else {
+            if (!preview.clean()) {
+                throw new BizException(409, "存在合并冲突，无法自动合并: " + String.join(", ", preview.conflicts()));
+            }
+            plan = diffService.planMerge(repo, pr.getSourceBranch(), pr.getTargetBranch(), ident, message);
+            mergeSha = plan.mergeCommitId().name();
+        }
         pr.setStatus("MERGED");
         pr.setMergeSha(mergeSha);
         pr.setMergedBy(UserContext.userId());
         pr.setMergedAt(LocalDateTime.now());
         prMapper.updateById(pr);
         addEvent(prId, "MERGED", mergeSha);
-        notificationService.notifyUsers(participantIds(pr), UserContext.userId(), "PR_MERGED",
-                "PR #" + pr.getNumber() + " 已合并", message,
-                "/repo/" + repo.getId() + "/pr/" + prId);
+        // Git 引用推进放在DB写入之后：失败则事务回滚，不会出现"分支已合入但PR未记录"
+        if (plan != null) {
+            diffService.applyMerge(repo, pr.getTargetBranch(), plan, ident, message);
+        }
+        try {
+            notificationService.notifyUsers(participantIds(pr), UserContext.userId(), "PR_MERGED",
+                    "PR #" + pr.getNumber() + " 已合并", message,
+                    "/repo/" + repo.getId() + "/pr/" + prId);
+        } catch (Exception e) {
+            log.warn("合并通知发送失败 prId={}", prId, e);
+        }
         return mergeSha;
     }
 

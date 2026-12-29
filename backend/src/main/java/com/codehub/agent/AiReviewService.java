@@ -82,22 +82,28 @@ public class AiReviewService {
         if (!running.add(prId)) {
             throw new BizException(409, "该PR的AI评审正在进行中");
         }
-        AgentTask task = new AgentTask();
-        task.setRepoId(pr.getRepoId());
-        task.setPrId(prId);
-        task.setTriggerUserId(com.codehub.security.UserContext.userId());
-        task.setScene("PR_REVIEW");
-        task.setModel("mock".equals(props.getProvider()) ? "mock" : props.getModel());
-        task.setStatus("RUNNING");
-        task.setSteps(0);
-        task.setPromptTokens(0);
-        task.setCompletionTokens(0);
-        taskMapper.insert(task);
+        try {
+            AgentTask task = new AgentTask();
+            task.setRepoId(pr.getRepoId());
+            task.setPrId(prId);
+            task.setTriggerUserId(com.codehub.security.UserContext.userId());
+            task.setScene("PR_REVIEW");
+            task.setModel("mock".equals(props.getProvider()) ? "mock" : props.getModel());
+            task.setStatus("RUNNING");
+            task.setSteps(0);
+            task.setPromptTokens(0);
+            task.setCompletionTokens(0);
+            taskMapper.insert(task);
 
-        SseEmitter emitter = new SseEmitter(300_000L);
-        ToolRegistry.ToolContext ctx = new ToolRegistry.ToolContext(repo, pr);
-        executor.submit(() -> run(task, ctx, emitter));
-        return emitter;
+            SseEmitter emitter = new SseEmitter(300_000L);
+            ToolRegistry.ToolContext ctx = new ToolRegistry.ToolContext(repo, pr);
+            executor.submit(() -> run(task, ctx, emitter));
+            return emitter;
+        } catch (Exception e) {
+            // 落库/提交失败时异步任务的 finally 不会执行，必须在此释放去重标记，否则该PR永久409
+            running.remove(prId);
+            throw e;
+        }
     }
 
     private void run(AgentTask task, ToolRegistry.ToolContext ctx, SseEmitter emitter) {

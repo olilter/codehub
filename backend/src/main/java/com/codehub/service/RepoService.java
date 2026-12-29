@@ -44,11 +44,12 @@ public class RepoService {
     private final CodeHubProperties props;
     private final PermissionService permissionService;
     private final AuthService authService;
+    private final GitBrowseService browseService;
 
     private static final Pattern REPO_NAME = Pattern.compile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$");
 
     @Transactional
-    public Repo create(String name, String description, boolean isPublic, boolean initReadme) {
+    public Map<String, Object> create(String name, String description, boolean isPublic, boolean initReadme) {
         if (!REPO_NAME.matcher(name).matches()) {
             throw new BizException(400, "仓库名只能包含字母/数字/._-，且以字母数字开头");
         }
@@ -86,7 +87,10 @@ public class RepoService {
         owner.setUserId(userId);
         owner.setRole(RepoRole.OWNER.name());
         memberMapper.insert(owner);
-        return repo;
+        // 不返回 diskPath 等服务器内部路径
+        Map<String, Object> result = detailMap(repo);
+        result.put("myRole", RepoRole.OWNER.name());
+        return result;
     }
 
     /** 用内存DirCache构造README初始提交，使新仓库可直接浏览 */
@@ -179,18 +183,29 @@ public class RepoService {
 
     @Transactional
     public void update(Long repoId, String description, Integer visibility, String defaultBranch) {
-        permissionService.check(repoId, RepoRole.ADMIN);
-        Repo repo = repoMapper.selectById(repoId);
+        Repo repo = permissionService.check(repoId, RepoRole.ADMIN);
         if (description != null) repo.setDescription(description);
         if (visibility != null && (visibility == 0 || visibility == 1)) repo.setVisibility(visibility);
-        if (defaultBranch != null && !defaultBranch.isBlank()) repo.setDefaultBranch(defaultBranch);
+        if (defaultBranch != null && !defaultBranch.isBlank() && !defaultBranch.equals(repo.getDefaultBranch())) {
+            // 校验分支存在并同步裸仓库 HEAD，保证 git clone 检出与网页默认分支一致
+            browseService.changeDefaultBranch(repo, defaultBranch);
+            repo.setDefaultBranch(defaultBranch);
+        }
         repoMapper.updateById(repo);
     }
 
     @Transactional
     public void delete(Long repoId) {
-        permissionService.check(repoId, RepoRole.OWNER);
-        repoMapper.deleteById(repoId); // 逻辑删除，磁盘仓库保留可恢复
+        Repo repo = permissionService.check(repoId, RepoRole.OWNER);
+        // deleted=id：同名仓库多次删除不会撞 uk_owner_name(owner_id,name,deleted)
+        repoMapper.update(null, Wrappers.<Repo>lambdaUpdate()
+                .eq(Repo::getId, repoId).setSql("deleted = id"));
+        // 磁盘目录归档改名：腾出同名重建位，数据仍保留可恢复
+        File dir = new File(props.getRepoRoot(), repo.getDiskPath());
+        File archived = new File(props.getRepoRoot(), repo.getDiskPath() + ".deleted-" + repoId);
+        if (dir.exists() && !dir.renameTo(archived)) {
+            throw new BizException(500, "仓库目录归档失败，请重试");
+        }
     }
 
     // ---------- 成员管理 ----------

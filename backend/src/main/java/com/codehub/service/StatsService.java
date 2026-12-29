@@ -7,8 +7,13 @@ import com.codehub.security.PermissionService;
 import com.codehub.security.RepoRole;
 import com.codehub.security.UserContext;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevObject;
+import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +30,6 @@ public class StatsService {
     private final RepoMemberMapper memberMapper;
     private final PullRequestMapper prMapper;
     private final IssueMapper issueMapper;
-    private final OperationLogMapper logMapper;
     private final PermissionService permissionService;
     private final GitBrowseService browseService;
 
@@ -33,7 +37,7 @@ public class StatsService {
         Repo repo = permissionService.check(repoId, RepoRole.GUEST);
         Map<String, Object> m = new HashMap<>();
 
-        // 近30天提交趋势（默认分支）
+        // 总提交数/贡献者：全仓库所有分支+标签完整遍历（不受30天窗口限制）
         Map<LocalDate, Integer> trend = new LinkedHashMap<>();
         LocalDate today = LocalDate.now();
         for (int i = 29; i >= 0; i--) {
@@ -43,13 +47,31 @@ public class StatsService {
         int totalCommits = 0;
         Set<String> authors = new HashSet<>();
         try (Repository repository = browseService.open(repo)) {
+            try (RevWalk rw = new RevWalk(repository)) {
+                for (Ref ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS)) {
+                    rw.markStart(rw.parseCommit(ref.getObjectId()));
+                }
+                for (Ref ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_TAGS)) {
+                    ObjectId peeled = ref.getPeeledObjectId() != null ? ref.getPeeledObjectId() : ref.getObjectId();
+                    RevObject obj = rw.parseAny(peeled);
+                    if (obj instanceof RevCommit c) {
+                        rw.markStart(c);
+                    }
+                }
+                rw.sort(RevSort.TOPO);
+                rw.sort(RevSort.COMMIT_TIME_DESC);
+                for (RevCommit c : rw) {
+                    totalCommits++;
+                    authors.add(c.getAuthorIdent().getName());
+                }
+            }
+            // 近30天提交趋势（默认分支）
             var head = repository.resolve(repo.getDefaultBranch() + "^{commit}");
             if (head != null) {
                 try (RevWalk rw = new RevWalk(repository)) {
                     rw.markStart(rw.parseCommit(head));
+                    rw.sort(RevSort.COMMIT_TIME_DESC);
                     for (RevCommit c : rw) {
-                        totalCommits++;
-                        authors.add(c.getAuthorIdent().getName());
                         long t = c.getCommitTime();
                         if (t < cutoff) break;
                         LocalDate day = Instant.ofEpochSecond(t).atZone(ZoneId.systemDefault()).toLocalDate();
@@ -78,8 +100,7 @@ public class StatsService {
         m.put("prStatus", prStatus);
         m.put("openIssues", issueMapper.selectCount(Wrappers.<Issue>lambdaQuery()
                 .eq(Issue::getRepoId, repoId).eq(Issue::getStatus, "OPEN")));
-        m.put("recentLogs", logMapper.selectList(Wrappers.<OperationLog>lambdaQuery()
-                .eq(OperationLog::getRepoId, repoId).orderByDesc(OperationLog::getId).last("LIMIT 10")));
+        // 操作日志含用户名/IP/请求参数，仅管理员日志接口可见，统计接口（匿名可读）不返回
         return m;
     }
 

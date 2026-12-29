@@ -52,6 +52,9 @@ public class CoachService {
         final List<Message> history = new ArrayList<>();
         volatile long lastAccess = System.currentTimeMillis();
         volatile boolean running;
+        volatile boolean cancelled;
+        /** 代际令牌：stop 立即释放 running 后，旧生成线程不得再影响新会话状态 */
+        volatile long generation;
     }
 
     private static final String PERSONA = """
@@ -88,14 +91,16 @@ public class CoachService {
         long now = System.currentTimeMillis();
         sessions.entrySet().removeIf(e -> now - e.getValue().lastAccess > SESSION_IDLE_MS);
         Session session = sessions.computeIfAbsent(key, k -> new Session());
+        final long myGen;
         synchronized (session) {
             if (session.running) {
                 throw new BizException(409, "上一条回答还在生成中，请稍候");
             }
             session.running = true;
+            session.cancelled = false;
+            myGen = ++session.generation;
         }
-        List<Hit> hits = knowledgeBase.search(question, 3);
-
+        List<Hit> hits;
         AgentTask task = new AgentTask();
         task.setTriggerUserId(UserContext.userId());
         task.setScene("COACH_CHAT");
@@ -104,7 +109,14 @@ public class CoachService {
         task.setSteps(1);
         task.setPromptTokens(0);
         task.setCompletionTokens(0);
-        taskMapper.insert(task);
+        try {
+            hits = knowledgeBase.search(question, 3);
+            taskMapper.insert(task);
+        } catch (Exception e) {
+            // 生成线程尚未接管，这里必须释放 running，否则该会话卡死
+            session.running = false;
+            throw e;
+        }
 
         List<Message> history;
         synchronized (session) {
@@ -112,12 +124,26 @@ public class CoachService {
         }
         SseEmitter emitter = new SseEmitter(180_000L);
         final String q = question;
-        executor.submit(() -> run(session, task, emitter, history, q, hits));
+        executor.submit(() -> run(session, task, emitter, history, q, hits, myGen));
         return emitter;
     }
 
+    /** 停止生成：立即释放会话占用；旧生成线程凭代际令牌自行退场，不影响新提问 */
+    public void stop(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        Session session = sessions.get(UserContext.userId() + ":" + sessionId);
+        if (session != null) {
+            session.cancelled = true;
+            synchronized (session) {
+                session.running = false;
+            }
+        }
+    }
+
     private void run(Session session, AgentTask task, SseEmitter emitter,
-                     List<Message> history, String question, List<Hit> hits) {
+                     List<Message> history, String question, List<Hit> hits, long myGen) {
         try {
             List<Map<String, Object>> refs = new ArrayList<>();
             StringBuilder kb = new StringBuilder();
@@ -135,16 +161,25 @@ public class CoachService {
             messages.add(Message.system(system));
             messages.addAll(history);
             messages.add(Message.user(question));
-            LlmClient.LlmResult r = llmClient.chat(messages, null,
-                    d -> send(emitter, "delta", Map.of("text", d)));
+            LlmClient.LlmResult r = llmClient.chat(messages, null, d -> {
+                if (session.cancelled || session.generation != myGen) {
+                    throw new java.util.concurrent.CancellationException("用户停止生成");
+                }
+                send(emitter, "delta", Map.of("text", d));
+            });
+            if (session.cancelled || session.generation != myGen) {
+                throw new java.util.concurrent.CancellationException("用户停止生成");
+            }
             if (r.content() == null || r.content().isBlank()) {
                 throw new BizException(502, "模型未返回有效回答");
             }
             synchronized (session) {
-                session.history.add(Message.user(question));
-                session.history.add(Message.assistant(r.content(), null));
-                while (session.history.size() > HISTORY_KEEP) {
-                    session.history.remove(0);
+                if (session.generation == myGen && !session.cancelled) {
+                    session.history.add(Message.user(question));
+                    session.history.add(Message.assistant(r.content(), null));
+                    while (session.history.size() > HISTORY_KEEP) {
+                        session.history.remove(0);
+                    }
                 }
             }
             task.setStatus("DONE");
@@ -156,13 +191,23 @@ public class CoachService {
                     "answer", r.content())));
             send(emitter, "done", Map.of("taskId", task.getId()));
         } catch (Exception e) {
-            log.warn("教练对话失败 task={}", task.getId(), e);
-            task.setStatus("FAILED");
-            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            task.setError(msg.length() > 900 ? msg.substring(0, 900) : msg);
-            send(emitter, "error", Map.of("message", msg));
+            if (session.cancelled || session.generation != myGen) {
+                task.setStatus("CANCELLED");
+                task.setError("用户停止生成");
+                send(emitter, "error", Map.of("message", "已停止生成"));
+            } else {
+                log.warn("教练对话失败 task={}", task.getId(), e);
+                task.setStatus("FAILED");
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                task.setError(msg.length() > 900 ? msg.substring(0, 900) : msg);
+                send(emitter, "error", Map.of("message", msg));
+            }
         } finally {
-            session.running = false;
+            synchronized (session) {
+                if (session.generation == myGen) {
+                    session.running = false;
+                }
+            }
             session.lastAccess = System.currentTimeMillis();
             task.setFinishedAt(LocalDateTime.now());
             taskMapper.updateById(task);

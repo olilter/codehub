@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS repo (
   disk_path VARCHAR(255) NOT NULL COMMENT '裸仓库相对路径',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted TINYINT NOT NULL DEFAULT 0,
+  deleted BIGINT NOT NULL DEFAULT 0 COMMENT '0未删除,删除时写入自身id避免同名唯一键冲突',
   UNIQUE KEY uk_owner_name (owner_id, name, deleted)
 ) ENGINE=InnoDB COMMENT='仓库';
 
@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS pr_comment (
   user_id BIGINT NOT NULL,
   content TEXT NOT NULL,
   file_path VARCHAR(500) DEFAULT NULL COMMENT '行级评论:文件路径',
-  line_number INT DEFAULT NULL COMMENT '行级评论:新文件行号',
+  line_number INT DEFAULT NULL COMMENT '行级评论:行号(配合side)',
+  side VARCHAR(10) DEFAULT NULL COMMENT '行级评论:OLD删除行(旧行号)/NEW新行(新行号)',
   commit_sha VARCHAR(40) DEFAULT NULL COMMENT '评论锚定的提交',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   deleted TINYINT NOT NULL DEFAULT 0,

@@ -26,11 +26,11 @@ public class AuthService {
         if (!USERNAME.matcher(username).matches()) {
             throw new BizException(400, "用户名需以字母开头，3-30位字母/数字/下划线/中划线");
         }
-        if (password == null || password.length() < 6 || password.length() > 64) {
-            throw new BizException(400, "密码长度需为6-64位");
+        if (password == null || password.length() < 8 || password.length() > 64) {
+            throw new BizException(400, "密码长度需为8-64位");
         }
         if (userMapper.selectCount(Wrappers.<User>lambdaQuery().eq(User::getUsername, username)) > 0) {
-            throw new BizException(400, "用户名已被占用");
+            throw new BizException(400, "该用户名不可用，请更换");
         }
         User user = new User();
         user.setUsername(username);
@@ -54,7 +54,9 @@ public class AuthService {
         if (user == null) {
             throw new BizException(401, "用户不存在");
         }
-        return userInfo(user);
+        Map<String, Object> m = new java.util.HashMap<>(userInfo(user));
+        m.put("email", user.getEmail() == null ? "" : user.getEmail());
+        return m;
     }
 
     public User getById(Long id) {
@@ -74,9 +76,9 @@ public class AuthService {
         return Map.of("token", jwtUtil.generate(user.getId(), user.getUsername()), "user", userInfo(user));
     }
 
+    /** 对外用户信息（PR/Issue/成员等公开载荷）：不含邮箱等私密字段 */
     public Map<String, Object> userInfo(User user) {
         return Map.of("id", user.getId(), "username", user.getUsername(),
-                "nickname", user.getNickname(),
-                "email", user.getEmail() == null ? "" : user.getEmail());
+                "nickname", user.getNickname());
     }
 }

@@ -22,6 +22,7 @@ public class Repo {
     private String diskPath;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** 0=未删除；删除时写入自身id，避免同名多次删除撞唯一键 */
     @TableLogic
-    private Integer deleted;
+    private Long deleted;
 }

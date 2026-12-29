@@ -69,6 +69,7 @@ import GraduationCap from '~icons/lucide/graduation-cap'
 import Plus from '~icons/lucide/plus'
 import ArrowUp from '~icons/lucide/arrow-up'
 import { streamSSE } from '../utils/sse'
+import api from '../api'
 import { useUserStore } from '../stores/user'
 import Avatar from '../components/Avatar.vue'
 
@@ -95,6 +96,8 @@ function newSession() {
 }
 
 function stop() {
+  // 通知后端取消生成并释放会话占用，否则立即再问会被"还在生成中"拒绝
+  api.post('/coach/stop', { sessionId }).catch(() => {})
   if (abort) abort.abort()
 }
 

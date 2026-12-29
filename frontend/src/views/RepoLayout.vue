@@ -1,5 +1,10 @@
 <template>
-  <div class="page" v-loading="!repo">
+  <div class="page" v-loading="!repo && !loadError">
+    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
+      <h3 style="margin-top:0">无法打开仓库</h3>
+      <p class="muted">{{ loadError }}</p>
+      <el-button type="primary" @click="router.push('/')">返回工作台</el-button>
+    </div>
     <template v-if="repo">
       <div class="card repo-head">
         <div class="flex">
@@ -65,6 +70,7 @@ import Avatar from '../components/Avatar.vue'
 const route = useRoute()
 const router = useRouter()
 const repo = ref(null)
+const loadError = ref('')
 const openPrCount = ref(0)
 const activeTab = ref('code')
 const roleLabel = { OWNER: '拥有者', ADMIN: '管理员', DEVELOPER: '开发者', GUEST: '访客' }
@@ -94,7 +100,14 @@ function onTab(name) {
 }
 
 async function load() {
-  repo.value = await api.get(`/repos/${repoId.value}`)
+  loadError.value = ''
+  try {
+    repo.value = await api.get(`/repos/${repoId.value}`)
+  } catch (e) {
+    repo.value = null
+    loadError.value = e.message || '仓库不存在或无权访问'
+    return
+  }
   try {
     const prs = await api.get(`/repos/${repoId.value}/prs`, { params: { status: 'OPEN' } })
     const reviewing = await api.get(`/repos/${repoId.value}/prs`, { params: { status: 'REVIEWING' } })

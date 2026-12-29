@@ -14,8 +14,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.jgit.http.server.GitServlet;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.RepositoryBuilder;
+import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.transport.resolver.ReceivePackFactory;
 import org.eclipse.jgit.transport.resolver.RepositoryResolver;
@@ -34,8 +36,8 @@ import java.util.Base64;
 /**
  * Git Smart HTTP 协议接入：
  * 克隆/推送地址 http://host:8080/git/{owner}/{repo}.git
- * Basic认证复用平台账号；读操作要求GUEST及以上（公开仓库任意登录用户），
- * 推送(receive-pack)要求DEVELOPER及以上，权限在协议层与Web接口层同源。
+ * Basic认证复用平台账号；公开仓库允许匿名读（clone/fetch），私有仓库读需成员，
+ * 推送(receive-pack)要求DEVELOPER及以上，且默认分支禁止删除与非快进强推。
  */
 @Configuration
 @RequiredArgsConstructor
@@ -71,12 +73,12 @@ public class GitHttpConfig {
                     } catch (IllegalArgumentException ignored) {
                     }
                 }
+                // 匿名放行到协议层：公开仓库可读，私有仓库/推送由 resolver 与 ReceivePackFactory 拒绝
                 if (user == null) {
                     res.setHeader("WWW-Authenticate", "Basic realm=\"CodeHub Git\"");
-                    res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Git操作需要登录（使用平台账号密码）");
-                    return;
+                } else {
+                    req.setAttribute(ATTR_USER, user);
                 }
-                req.setAttribute(ATTR_USER, user);
                 chain.doFilter(request, response);
             }
         });
@@ -103,12 +105,13 @@ public class GitHttpConfig {
                 Repo repo = owner == null ? null : repoMapper.selectOne(Wrappers.<Repo>lambdaQuery()
                         .eq(Repo::getOwnerId, owner.getId()).eq(Repo::getName, parts[1]));
                 User current = (User) req.getAttribute(ATTR_USER);
+                // 不存在与无权统一报错，避免探测私有仓库存在性
                 if (repo == null) {
-                    throw new ServiceNotEnabledException("仓库不存在");
+                    throw new ServiceNotAuthorizedException("仓库不存在或无权访问");
                 }
-                RepoRole role = permissionService.resolveRole(current.getId(), repo);
+                RepoRole role = permissionService.resolveRole(current == null ? null : current.getId(), repo);
                 if (role == null) {
-                    throw new ServiceNotAuthorizedException("无权访问该仓库");
+                    throw new ServiceNotAuthorizedException("仓库不存在或无权访问");
                 }
                 req.setAttribute(ATTR_REPO, repo);
                 try {
@@ -127,13 +130,29 @@ public class GitHttpConfig {
                     throws ServiceNotAuthorizedException, ServiceNotEnabledException {
                 User current = (User) req.getAttribute(ATTR_USER);
                 Repo repo = (Repo) req.getAttribute(ATTR_REPO);
-                RepoRole role = permissionService.resolveRole(current.getId(), repo);
+                RepoRole role = permissionService.resolveRole(current == null ? null : current.getId(), repo);
                 if (role == null || !role.covers(RepoRole.DEVELOPER)) {
                     throw new ServiceNotAuthorizedException("推送需要 DEVELOPER 及以上角色");
                 }
                 ReceivePack rp = new ReceivePack(db);
                 rp.setRefLogIdent(new org.eclipse.jgit.lib.PersonIdent(
                         current.getNickname(), current.getUsername() + "@codehub.local"));
+                // 与网页端对等：默认分支禁止删除、禁止非快进强推
+                rp.setPreReceiveHook((pack, commands) -> {
+                    String defaultRef = Constants.R_HEADS + repo.getDefaultBranch();
+                    for (ReceiveCommand cmd : commands) {
+                        if (!cmd.getRefName().equals(defaultRef)) {
+                            continue;
+                        }
+                        if (cmd.getType() == ReceiveCommand.Type.DELETE) {
+                            cmd.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON,
+                                    "默认分支 " + repo.getDefaultBranch() + " 禁止删除");
+                        } else if (cmd.getType() == ReceiveCommand.Type.UPDATE_NONFASTFORWARD) {
+                            cmd.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON,
+                                    "默认分支 " + repo.getDefaultBranch() + " 禁止强制推送（非快进更新）");
+                        }
+                    }
+                });
                 return rp;
             }
         });

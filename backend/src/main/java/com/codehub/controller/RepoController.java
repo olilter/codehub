@@ -3,7 +3,7 @@ package com.codehub.controller;
 import com.codehub.aspect.OpLog;
 import com.codehub.common.Result;
 import com.codehub.dto.Requests.*;
-import com.codehub.entity.Repo;
+import com.codehub.security.Anonymous;
 import com.codehub.service.RepoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ public class RepoController {
 
     @PostMapping
     @OpLog(action = "CREATE_REPO")
-    public Result<Repo> create(@Valid @RequestBody CreateRepoReq req) {
+    public Result<Map<String, Object>> create(@Valid @RequestBody CreateRepoReq req) {
         return Result.ok(repoService.create(req.name(), req.description(),
                 Boolean.TRUE.equals(req.isPublic()), !Boolean.FALSE.equals(req.initReadme())));
     }
@@ -30,6 +30,7 @@ public class RepoController {
         return Result.ok(repoService.listAccessible(keyword));
     }
 
+    @Anonymous
     @GetMapping("/{repoId}")
     public Result<Map<String, Object>> detail(@PathVariable Long repoId) {
         return Result.ok(repoService.detail(repoId));
@@ -51,6 +52,7 @@ public class RepoController {
 
     // ---------- 成员管理 ----------
 
+    @Anonymous
     @GetMapping("/{repoId}/members")
     public Result<List<Map<String, Object>>> members(@PathVariable Long repoId) {
         return Result.ok(repoService.listMembers(repoId));

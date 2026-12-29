@@ -14,6 +14,6 @@ public class DiffDtos {
     public record FileDiff(String oldPath, String newPath, String changeType,
                            int additions, int deletions, List<DiffHunk> hunks) {}
 
-    public record DiffResult(String baseRef, String headRef, int fileCount,
+    public record DiffResult(String baseRef, String headRef, String headSha, int fileCount,
                              int additions, int deletions, List<FileDiff> files) {}
 }

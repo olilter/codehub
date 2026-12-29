@@ -185,7 +185,9 @@ async function onRow(row) {
     file.value = null
     loadTree()
   } else {
-    file.value = await api.get(`/repos/${repoId.value}/code/blob`, { params: { ref: curRef.value, path: row.path } })
+    try {
+      file.value = await api.get(`/repos/${repoId.value}/code/blob`, { params: { ref: curRef.value, path: row.path } })
+    } catch { file.value = null }
   }
 }
 
