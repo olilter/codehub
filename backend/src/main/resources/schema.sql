@@ -1,5 +1,6 @@
 -- CodeHub 轻量级代码托管与代码评审平台 数据库初始化脚本
--- MySQL 5.7+  执行: mysql -u root -p < schema.sql
+-- MySQL 5.7+  执行: mysql -u root -p < backend/src/main/resources/schema.sql
+-- 存量旧库升级到 v2.1.0：mysql -u root -p codehub < backend/src/main/resources/db/migration/v2.1.0-upgrade.sql
 
 CREATE DATABASE IF NOT EXISTS codehub DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 USE codehub;

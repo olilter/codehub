@@ -31,11 +31,17 @@ import org.springframework.context.annotation.Configuration;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.Base64;
+import java.util.Deque;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Git Smart HTTP 协议接入：
- * 克隆/推送地址 http://host:8080/git/{owner}/{repo}.git
+ * 直连后端为 http://host:8080/git/{owner}/{repo}.git；
+ * 开发模式下前端页面展示 http://localhost:5173/git/...，由 Vite 代理 /git 转发到 8080，二者等价。
  * Basic认证复用平台账号；公开仓库允许匿名读（clone/fetch），私有仓库读需成员，
  * 推送(receive-pack)要求DEVELOPER及以上，且默认分支禁止删除与非快进强推。
  */
@@ -51,6 +57,39 @@ public class GitHttpConfig {
     static final String ATTR_USER = "codehub.git.user";
     static final String ATTR_REPO = "codehub.git.repo";
 
+    /** Git Basic 认证失败限流：单 IP 5 分钟窗口最多 20 次失败，防口令爆破 */
+    private static final int GIT_AUTH_MAX_FAILS = 20;
+    private static final long GIT_AUTH_WINDOW_MS = 300_000L;
+    private final Map<String, Deque<Long>> authFails = new ConcurrentHashMap<>();
+
+    private boolean authRateLimited(String ip, long now) {
+        Deque<Long> window = authFails.computeIfAbsent(ip, k -> new ArrayDeque<>());
+        synchronized (window) {
+            while (!window.isEmpty() && now - window.peekFirst() > GIT_AUTH_WINDOW_MS) {
+                window.pollFirst();
+            }
+            return window.size() >= GIT_AUTH_MAX_FAILS;
+        }
+    }
+
+    private void recordAuthFail(String ip, long now) {
+        Deque<Long> window = authFails.computeIfAbsent(ip, k -> new ArrayDeque<>());
+        synchronized (window) {
+            window.addLast(now);
+        }
+        // 顺手清理过期 IP，防表只增不删占内存
+        if (!authFails.isEmpty()) {
+            Iterator<Map.Entry<String, Deque<Long>>> it = authFails.entrySet().iterator();
+            while (it.hasNext()) {
+                Deque<Long> d = it.next().getValue();
+                synchronized (d) {
+                    while (!d.isEmpty() && now - d.peekFirst() > GIT_AUTH_WINDOW_MS) d.pollFirst();
+                    if (d.isEmpty()) it.remove();
+                }
+            }
+        }
+    }
+
     @Bean
     public FilterRegistrationBean<Filter> gitBasicAuthFilter() {
         FilterRegistrationBean<Filter> bean = new FilterRegistrationBean<>();
@@ -62,7 +101,15 @@ public class GitHttpConfig {
                 HttpServletResponse res = (HttpServletResponse) response;
                 String header = req.getHeader("Authorization");
                 User user = null;
+                boolean badCredential = false;
                 if (header != null && header.startsWith("Basic ")) {
+                    String ip = req.getRemoteAddr();
+                    long now = System.currentTimeMillis();
+                    if (authRateLimited(ip, now)) {
+                        res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        res.setHeader("WWW-Authenticate", "Basic realm=\"CodeHub Git\", error=\"too_many_failed_attempts\"");
+                        return;
+                    }
                     try {
                         String decoded = new String(Base64.getDecoder().decode(header.substring(6)),
                                 StandardCharsets.UTF_8);
@@ -70,10 +117,21 @@ public class GitHttpConfig {
                         if (idx > 0) {
                             user = authService.authenticate(decoded.substring(0, idx), decoded.substring(idx + 1));
                         }
+                        if (user == null) {
+                            badCredential = true;
+                            recordAuthFail(ip, now);
+                        }
                     } catch (IllegalArgumentException ignored) {
+                        badCredential = true;
                     }
                 }
-                // 匿名放行到协议层：公开仓库可读，私有仓库/推送由 resolver 与 ReceivePackFactory 拒绝
+                // 携带了 Basic 凭证但校验失败：直接 401 重输，不再降级按匿名继续
+                if (badCredential && user == null) {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setHeader("WWW-Authenticate", "Basic realm=\"CodeHub Git\"");
+                    return;
+                }
+                // 未带凭证的匿名请求放行到协议层：公开仓库可读，私有仓库/推送由 resolver 与 ReceivePackFactory 拒绝
                 if (user == null) {
                     res.setHeader("WWW-Authenticate", "Basic realm=\"CodeHub Git\"");
                 } else {
@@ -116,10 +174,10 @@ public class GitHttpConfig {
                 req.setAttribute(ATTR_REPO, repo);
                 try {
                     return new RepositoryBuilder()
-                            .setGitDir(new File(props.getRepoRoot(), repo.getDiskPath()))
+                            .setGitDir(props.resolveRepoDir(repo.getDiskPath()))
                             .setMustExist(true).build();
                 } catch (IOException e) {
-                    throw new ServiceNotEnabledException("仓库打开失败");
+                    throw new ServiceNotEnabledException("仓库不可用");
                 }
             }
         });

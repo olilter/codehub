@@ -124,7 +124,9 @@ async function create() {
 }
 
 async function del(type, name) {
-  await ElMessageBox.confirm(`确认删除${type === 'branches' ? '分支' : '标签'} ${name}？`, '提示', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(`确认删除${type === 'branches' ? '分支' : '标签'} ${name}？`, '提示', { type: 'warning' })
+  } catch { return }
   await api.delete(`/repos/${repoId.value}/code/${type}`, { params: { name } })
   ElMessage.success('已删除')
   load()

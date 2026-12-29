@@ -4,7 +4,9 @@ import com.codehub.common.BizException;
 import com.codehub.dto.DiffDtos.*;
 import com.codehub.entity.Repo;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jgit.api.MergeResult;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.diff.RawTextComparator;
@@ -34,6 +36,7 @@ import java.util.regex.Pattern;
  * 合并：裸仓库上使用 in-core ResolveMerger 三方合并，先冲突检测后落盘，
  *       不产生工作区，冲突时安全失败。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GitDiffService {
@@ -57,8 +60,11 @@ public class GitDiffService {
             }
             return computeDiff(repository, oldIter, treeParser(repository, commit.getTree().getId()),
                     baseRef, commit.name(), commit.name());
-        } catch (IOException | IllegalArgumentException e) {
-            throw new BizException(500, "计算提交差异失败: " + e.getMessage());
+        } catch (IllegalArgumentException | MissingObjectException e) {
+            throw new BizException(404, "提交不存在: " + sha);
+        } catch (IOException e) {
+            log.error("计算提交差异失败 repoId={} sha={}", repo.getId(), sha, e);
+            throw new BizException(500, "计算提交差异失败，请重试");
         }
     }
 
@@ -81,7 +87,8 @@ public class GitDiffService {
                     treeParser(repository, headCommit.getTree().getId()),
                     baseBranch, headBranch, headId.name());
         } catch (IOException e) {
-            throw new BizException(500, "计算分支差异失败: " + e.getMessage());
+            log.error("计算分支差异失败 repoId={} base={} head={}", repo.getId(), baseBranch, headBranch, e);
+            throw new BizException(500, "计算分支差异失败，请重试");
         }
     }
 
@@ -107,7 +114,8 @@ public class GitDiffService {
             boolean alreadyUpToDate = rw.isMergedInto(source, target);
             return new MergePreview(clean, alreadyUpToDate, conflicts, sourceId.name(), targetId.name());
         } catch (IOException e) {
-            throw new BizException(500, "合并预检失败: " + e.getMessage());
+            log.error("合并预检失败 repoId={}", repo.getId(), e);
+            throw new BizException(500, "合并预检失败，请重试");
         }
     }
 
@@ -141,7 +149,8 @@ public class GitDiffService {
             }
             return new MergePlan(mergeCommitId, targetId);
         } catch (IOException e) {
-            throw new BizException(500, "执行合并失败: " + e.getMessage());
+            log.error("执行合并失败 repoId={} {}→{}", repo.getId(), sourceBranch, targetBranch, e);
+            throw new BizException(500, "执行合并失败，请重试");
         }
     }
 
@@ -155,12 +164,14 @@ public class GitDiffService {
             ru.setRefLogIdent(committer);
             ru.setRefLogMessage("merge: " + message, false);
             RefUpdate.Result result = ru.update();
+            // 期望旧值已保证非强推，FORCED 说明语义异常，不能当成功
             if (result != RefUpdate.Result.FAST_FORWARD && result != RefUpdate.Result.NEW
-                    && result != RefUpdate.Result.NO_CHANGE && result != RefUpdate.Result.FORCED) {
+                    && result != RefUpdate.Result.NO_CHANGE) {
                 throw new BizException(409, "目标分支已更新，合并失败(" + result + ")，请刷新后重试");
             }
         } catch (IOException e) {
-            throw new BizException(500, "更新分支引用失败: " + e.getMessage());
+            log.error("更新分支引用失败 repoId={} branch={}", repo.getId(), targetBranch, e);
+            throw new BizException(500, "更新分支引用失败，请重试");
         }
     }
 

@@ -17,6 +17,7 @@ public class RateLimitFilter implements Filter {
     private static final long WINDOW_MS = 60_000L;
 
     private final Map<String, Deque<Long>> hits = new ConcurrentHashMap<>();
+    private volatile long lastSweep = System.currentTimeMillis();
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -29,6 +30,7 @@ public class RateLimitFilter implements Filter {
         }
         String ip = req.getRemoteAddr();
         long now = System.currentTimeMillis();
+        sweep(now);
         Deque<Long> window = hits.computeIfAbsent(ip, k -> new ArrayDeque<>());
         synchronized (window) {
             while (!window.isEmpty() && now - window.peekFirst() > WINDOW_MS) {
@@ -44,5 +46,18 @@ public class RateLimitFilter implements Filter {
             window.addLast(now);
         }
         chain.doFilter(request, response);
+    }
+
+    /** 定期清掉窗口内已无记录的 IP，防表只增不删占内存 */
+    private void sweep(long now) {
+        if (now - lastSweep < WINDOW_MS) return;
+        lastSweep = now;
+        hits.entrySet().removeIf(e -> {
+            Deque<Long> d = e.getValue();
+            synchronized (d) {
+                while (!d.isEmpty() && now - d.peekFirst() > WINDOW_MS) d.pollFirst();
+                return d.isEmpty();
+            }
+        });
     }
 }

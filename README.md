@@ -21,11 +21,14 @@
 
 ## 快速开始
 
-环境：JDK 17、Node 18+、MySQL 5.7（localhost:3306）。Maven 已随仓库提供（`tools/apache-maven-3.9.9`，阿里云镜像）。
+环境：JDK 17、Node 18+（推荐 20/24）、MySQL 5.7（localhost:3306）。构建使用 Maven Wrapper（首次运行自动下载 Maven 3.9.9，阿里云镜像），无需本机安装 Maven。
 
 ```bash
 # 1. 初始化数据库（创建 codehub 库与 12 张表）
+#    Windows 也可用："C:\Program Files\MySQL\MySQL Server 5.7\bin\mysql.exe" -uroot -p < backend/src/main/resources/schema.sql
 mysql -u root -p < backend/src/main/resources/schema.sql
+#    已有旧库升级 v2.1.0：mysql -u root -p codehub < backend/src/main/resources/db/migration/v2.1.0-upgrade.sql
+#    （后端启动时也会自动执行同样的列级迁移）
 
 # 2. 配置本地私密信息（文件已 gitignore）
 cp backend/config/secrets-local.yml.example backend/config/secrets-local.yml
@@ -35,7 +38,8 @@ cp backend/config/ai-local.yml.example backend/config/ai-local.yml
 
 # 3. 启动后端（8080）
 cd backend
-../tools/apache-maven-3.9.9/bin/mvn -s ../tools/settings.xml spring-boot:run
+./mvnw -s ../tools/settings.xml spring-boot:run        # Linux/macOS/Git Bash
+# Windows PowerShell: .\mvnw.cmd -s ..\tools\settings.xml spring-boot:run
 
 # 4. 启动前端（5173，代理 /api 与 /git 到 8080）
 cd frontend
@@ -43,7 +47,7 @@ npm install --registry=https://registry.npmmirror.com
 npm run dev
 ```
 
-访问 http://localhost:5173 。演示账号：`alice / alice123`、`bob / bob12345`（需自行注册或导入演示数据）。
+访问 http://localhost:5173 。文档中的演示账号（`alice / alice123`、`bob / bob12345`）不在仓库内置数据里，新环境可运行 `bash scripts/seed-demo.sh` 一键创建，或自行注册同名账号。
 
 ## 目录结构
 
@@ -51,16 +55,16 @@ npm run dev
 backend/   Spring Boot 后端（controller/service/mapper/security/git/agent/coach）
 frontend/  Vue 3 前端（views/components/stores/utils）
 data/repos Git 裸仓库存储（运行时生成，不入库）
-tools/     Maven 与镜像配置
+tools/     Maven settings 镜像配置（Maven 本体由 backend 的 mvnw 自动下载）
 ```
 
 ## 安全与部署说明
 
 - JWT 密钥、数据库口令、AI key 均不入库：`backend/config/*.yml`（gitignore）或环境变量 `CODEHUB_JWT_SECRET` / `CODEHUB_DB_PASSWORD` / `CODEHUB_AI_KEY`
-- 开发态 CORS 仅允许 `localhost:5173`；生产建议同源部署（nginx 反代前端 + 后端）
-- 生产部署务必启用 HTTPS（Basic 认证与 JWT 在明文 HTTP 下可被嗅探），HSTS 由反代层添加
-- 曾进入 git 历史的密钥须在服务商侧轮换；JWT 密钥更换后旧令牌全部失效
-- 登录/注册有单 IP 限流（20 次/分钟）；AI 状态为单进程内存，适用于单实例私有化部署
+- 开发态 CORS 仅允许 `localhost:5173` 与 `127.0.0.1:5173`；MCP 端点 `/api/mcp`（JSON-RPC，Bearer 认证）与 API 同源同权限；生产建议同源部署（nginx 反代前端 + 后端）
+- 生产部署务必启用 HTTPS（Basic 认证与 JWT 在明文 HTTP 下可被嗅探），HSTS 由反代层添加；JWT 存于 localStorage，属已知权衡（XSS 面由 CSP/转义收敛），高安全场景可改 httpOnly Cookie
+- 曾进入 git 历史的密钥须在服务商侧轮换；JWT 密钥更换后旧令牌全部失效；令牌在账号注销后立即失效（每次请求校验用户存在）
+- 登录/注册有单 IP 限流（20 次/分钟）；Git Basic 认证失败限流（单 IP 5 分钟 20 次）；教练/AI 评审有单用户频率限制（12/分钟、6/分钟）；AI 状态为单进程内存，适用于单实例私有化部署
 
 ## 许可证
 

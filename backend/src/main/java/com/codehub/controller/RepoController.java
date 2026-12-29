@@ -38,7 +38,7 @@ public class RepoController {
 
     @PutMapping("/{repoId}")
     @OpLog(action = "UPDATE_REPO", repoIdParam = "repoId")
-    public Result<Void> update(@PathVariable Long repoId, @RequestBody UpdateRepoReq req) {
+    public Result<Void> update(@PathVariable Long repoId, @Valid @RequestBody UpdateRepoReq req) {
         repoService.update(repoId, req.description(), req.visibility(), req.defaultBranch());
         return Result.ok();
     }

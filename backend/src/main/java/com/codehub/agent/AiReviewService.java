@@ -47,6 +47,10 @@ public class AiReviewService {
 
     /** 同一 PR 同时只允许一个评审任务 */
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
+    /** 单用户发起 AI 评审限流：6 次/分钟 */
+    private static final int USER_MAX_PER_WINDOW = 6;
+    private static final long USER_WINDOW_MS = 60_000L;
+    private final Map<Long, ArrayDeque<Long>> userHits = new ConcurrentHashMap<>();
     private final ExecutorService executor = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "ai-review");
         t.setDaemon(true);
@@ -78,6 +82,16 @@ public class AiReviewService {
         Repo repo = permissionService.check(pr.getRepoId(), RepoRole.DEVELOPER);
         if (!"OPEN".equals(pr.getStatus()) && !"REVIEWING".equals(pr.getStatus())) {
             throw new BizException(400, "PR已结束（" + pr.getStatus() + "），不可进行AI评审");
+        }
+        Long uid = com.codehub.security.UserContext.userId();
+        long now = System.currentTimeMillis();
+        ArrayDeque<Long> hits = userHits.computeIfAbsent(uid, k -> new ArrayDeque<>());
+        synchronized (hits) {
+            while (!hits.isEmpty() && now - hits.peekFirst() > USER_WINDOW_MS) hits.pollFirst();
+            if (hits.size() >= USER_MAX_PER_WINDOW) {
+                throw new BizException(429, "AI评审发起过于频繁，请稍后再试");
+            }
+            hits.addLast(now);
         }
         if (!running.add(prId)) {
             throw new BizException(409, "该PR的AI评审正在进行中");

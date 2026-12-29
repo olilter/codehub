@@ -1,5 +1,10 @@
 <template>
-  <div v-loading="!pr">
+  <div v-loading="!pr && !loadError">
+    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
+      <h3 style="margin-top:0">无法加载 PR</h3>
+      <p class="muted">{{ loadError }}</p>
+      <el-button type="primary" @click="reload">重试</el-button>
+    </div>
     <template v-if="pr">
       <div class="card">
         <div class="flex">
@@ -148,6 +153,7 @@ const canAdmin = inject('canAdmin')
 const reloadRepo = inject('reloadRepo')
 
 const pr = ref(null)
+const loadError = ref('')
 const diff = ref(null)
 const comments = ref([])
 const preview = ref(null)
@@ -191,7 +197,13 @@ function copySha() {
 }
 
 async function load() {
-  pr.value = await api.get(`/prs/${prId.value}`)
+  loadError.value = ''
+  try {
+    pr.value = await api.get(`/prs/${prId.value}`)
+  } catch (e) {
+    loadError.value = e.message || 'PR 不存在或无权访问'
+    return
+  }
   // 各部分独立容错：源分支被删等情况下 diff/preview 失败不影响详情与讨论展示
   try { comments.value = await api.get(`/prs/${prId.value}/comments`) } catch { comments.value = [] }
   try { diff.value = await api.get(`/prs/${prId.value}/diff`) } catch { diff.value = null }
@@ -199,6 +211,8 @@ async function load() {
     try { preview.value = await api.get(`/prs/${prId.value}/merge-preview`) } catch { preview.value = null }
   }
 }
+
+function reload() { load() }
 
 async function postComment() {
   if (!newComment.value.trim()) return ElMessage.warning('请输入评论内容')
@@ -233,7 +247,9 @@ async function submitReview() {
 }
 
 async function doMerge() {
-  await ElMessageBox.confirm('确认将该PR合并到目标分支？', '执行合并', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm('确认将该PR合并到目标分支？', '执行合并', { type: 'warning' })
+  } catch { return }
   const sha = await api.post(`/prs/${prId.value}/merge`)
   ElMessage.success('合并成功: ' + sha.slice(0, 7))
   load()
@@ -241,7 +257,9 @@ async function doMerge() {
 }
 
 async function doClose() {
-  await ElMessageBox.confirm('确认关闭该PR？', '提示', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm('确认关闭该PR？', '提示', { type: 'warning' })
+  } catch { return }
   await api.post(`/prs/${prId.value}/close`)
   load()
   reloadRepo()

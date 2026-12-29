@@ -11,12 +11,12 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     # 本地 loopback 部署未启用 SSL；生产部署应启用 TLS 并配置证书
     url: jdbc:mysql://localhost:3306/codehub?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
+    username: ${CODEHUB_DB_USERNAME:root}
     password: ${CODEHUB_DB_PASSWORD:}
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
+      max-file-size: 10MB
+      max-request-size: 55MB
 
 mybatis-plus:
   configuration:

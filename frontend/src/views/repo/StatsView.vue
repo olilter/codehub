@@ -1,5 +1,10 @@
 <template>
-  <div v-loading="!stats">
+  <div v-loading="!stats && !loadError">
+    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
+      <h3 style="margin-top:0">无法加载统计</h3>
+      <p class="muted">{{ loadError }}</p>
+      <el-button type="primary" @click="reload">重试</el-button>
+    </div>
     <template v-if="stats">
       <div class="stat-strip">
         <div class="stat-item"><div><div class="stat-num">{{ stats.totalCommits }}</div><div class="stat-label">总提交数</div></div></div>
@@ -22,6 +27,7 @@ import api from '../../api'
 
 const repoId = inject('repoId')
 const stats = ref(null)
+const loadError = ref('')
 const trendEl = ref(null)
 const prEl = ref(null)
 const prLabel = { OPEN: '打开', REVIEWING: '评审中', MERGED: '已合并', REJECTED: '已拒绝', CLOSED: '已关闭' }
@@ -29,7 +35,17 @@ let trendChart = null
 let prChart = null
 function onResize() { trendChart?.resize(); prChart?.resize() }
 
-onMounted(async () => {
+async function reload() {
+  loadError.value = ''
+  stats.value = null
+  try {
+    await load()
+  } catch (e) {
+    loadError.value = e.message || '统计数据加载失败'
+  }
+}
+
+async function load() {
   stats.value = await api.get(`/repos/${repoId.value}/stats`)
   await nextTick()
   const axisStyle = {
@@ -67,7 +83,9 @@ onMounted(async () => {
     }]
   })
   window.addEventListener('resize', onResize)
-})
+}
+
+onMounted(reload)
 
 onUnmounted(() => {
   window.removeEventListener('resize', onResize)

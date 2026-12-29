@@ -57,6 +57,8 @@ const tab = ref('login')
 const loading = ref(false)
 const loginForm = reactive({ username: '', password: '' })
 const regForm = reactive({ username: '', password: '', nickname: '', email: '' })
+const USERNAME_RE = /^[a-zA-Z][a-zA-Z0-9_-]{2,29}$/
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 async function doLogin() {
   if (!loginForm.username || !loginForm.password) return ElMessage.warning('请输入用户名和密码')
@@ -69,7 +71,18 @@ async function doLogin() {
 }
 
 async function doRegister() {
-  if (!regForm.username || !regForm.password) return ElMessage.warning('请输入用户名和密码')
+  if (!USERNAME_RE.test(regForm.username)) {
+    return ElMessage.warning('用户名需以字母开头，3-30位字母/数字/下划线/中划线')
+  }
+  if (!regForm.password || regForm.password.length < 8 || regForm.password.length > 64) {
+    return ElMessage.warning('密码长度需为 8-64 位')
+  }
+  if (regForm.email && !EMAIL_RE.test(regForm.email)) {
+    return ElMessage.warning('邮箱格式不正确')
+  }
+  if (regForm.nickname && regForm.nickname.length > 50) {
+    return ElMessage.warning('昵称最长 50 个字符')
+  }
   loading.value = true
   try {
     const data = await api.post('/auth/register', regForm)

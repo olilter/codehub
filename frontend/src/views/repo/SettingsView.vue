@@ -1,5 +1,9 @@
 <template>
-  <div class="card" style="max-width:640px" v-if="repo">
+  <div class="card" style="max-width:640px;text-align:center;padding:32px" v-if="repo && !canAdmin">
+    <h3 style="margin-top:0">无权限</h3>
+    <p class="muted">仅仓库管理员及以上可修改设置。</p>
+  </div>
+  <div class="card" style="max-width:640px" v-else-if="repo">
     <h3 style="margin-top:0">仓库设置</h3>
     <el-form label-width="100px">
       <el-form-item label="描述">
@@ -38,6 +42,7 @@ import api from '../../api'
 const repo = inject('repo')
 const repoId = inject('repoId')
 const myRole = inject('myRole')
+const canAdmin = inject('canAdmin')
 const reloadRepo = inject('reloadRepo')
 const router = useRouter()
 const branches = ref([])
@@ -57,7 +62,9 @@ async function save() {
 }
 
 async function del() {
-  await ElMessageBox.confirm(`确认删除仓库 ${repo.value.name}？`, '危险操作', { type: 'error', confirmButtonText: '确认删除' })
+  try {
+    await ElMessageBox.confirm(`确认删除仓库 ${repo.value.name}？`, '危险操作', { type: 'error', confirmButtonText: '确认删除' })
+  } catch { return }
   await api.delete(`/repos/${repoId.value}`)
   ElMessage.success('已删除')
   router.push('/')

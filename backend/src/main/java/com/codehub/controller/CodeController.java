@@ -65,7 +65,7 @@ public class CodeController {
                                             @RequestParam(defaultValue = "20") int size) {
         Repo repo = permissionService.getRepoOrThrow(repoId);
         String r = ref == null || ref.isBlank() ? repo.getDefaultBranch() : ref;
-        return Result.ok(browseService.listCommits(repo, r, page, Math.min(size, 100)));
+        return Result.ok(browseService.listCommits(repo, r, Math.max(1, page), Math.max(1, Math.min(size, 100))));
     }
 
     @Anonymous

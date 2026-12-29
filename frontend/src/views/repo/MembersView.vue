@@ -89,7 +89,9 @@ async function changeRole(row, role) {
 }
 
 async function remove(row) {
-  await ElMessageBox.confirm(`确认移除成员 ${row.nickname}？`, '提示', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(`确认移除成员 ${row.nickname}？`, '提示', { type: 'warning' })
+  } catch { return }
   await api.delete(`/repos/${repoId.value}/members/${row.id}`)
   ElMessage.success('已移除')
   load()

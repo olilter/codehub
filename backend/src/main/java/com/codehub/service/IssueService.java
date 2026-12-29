@@ -77,8 +77,10 @@ public class IssueService {
     }
 
     public Map<String, Object> detail(Long issueId) {
-        Issue issue = getOrThrow(issueId);
-        permissionService.check(issue.getRepoId(), RepoRole.GUEST);
+        Issue issue = getVisibleIssue(issueId);
+        Repo repo = permissionService.getRepoOrThrow(issue.getRepoId());
+        RepoRole myRole = permissionService.resolveRole(UserContext.userId(), repo);
+        boolean canAdmin = myRole != null && myRole.covers(RepoRole.ADMIN);
         Map<String, Object> m = briefMap(issue);
         m.put("content", issue.getContent());
         m.put("closedAt", issue.getClosedAt());
@@ -89,7 +91,8 @@ public class IssueService {
             cm.put("id", c.getId());
             cm.put("content", c.getContent());
             cm.put("createdAt", c.getCreatedAt());
-            cm.put("user", authService.userInfo(authService.getById(c.getUserId())));
+            cm.put("user", authService.userInfoById(c.getUserId()));
+            cm.put("canDelete", canAdmin || (UserContext.userId() != null && UserContext.userId().equals(c.getUserId())));
             comments.add(cm);
         }
         m.put("comments", comments);
@@ -97,8 +100,23 @@ public class IssueService {
     }
 
     @Transactional
+    public void deleteComment(Long issueId, Long commentId) {
+        Issue issue = getVisibleIssue(issueId);
+        IssueComment c = commentMapper.selectById(commentId);
+        if (c == null || !c.getIssueId().equals(issueId)) {
+            throw new BizException(404, "评论不存在");
+        }
+        Repo repo = permissionService.getRepoOrThrow(issue.getRepoId());
+        RepoRole role = permissionService.resolveRole(UserContext.userId(), repo);
+        if (!c.getUserId().equals(UserContext.userId()) && (role == null || !role.covers(RepoRole.ADMIN))) {
+            throw new BizException(403, "只能删除自己的评论");
+        }
+        commentMapper.deleteById(commentId);
+    }
+
+    @Transactional
     public void comment(Long issueId, String content) {
-        Issue issue = getOrThrow(issueId);
+        Issue issue = getVisibleIssue(issueId);
         permissionService.check(issue.getRepoId(), RepoRole.DEVELOPER);
         if (content == null || content.isBlank()) {
             throw new BizException(400, "评论内容不能为空");
@@ -118,7 +136,7 @@ public class IssueService {
 
     @Transactional
     public void assign(Long issueId, Long assigneeId) {
-        Issue issue = getOrThrow(issueId);
+        Issue issue = getVisibleIssue(issueId);
         permissionService.check(issue.getRepoId(), RepoRole.DEVELOPER);
         if (assigneeId != null) {
             checkMember(issue.getRepoId(), assigneeId);
@@ -136,7 +154,7 @@ public class IssueService {
 
     @Transactional
     public void changeStatus(Long issueId, String status) {
-        Issue issue = getOrThrow(issueId);
+        Issue issue = getVisibleIssue(issueId);
         permissionService.check(issue.getRepoId(), RepoRole.DEVELOPER);
         if (!"OPEN".equals(status) && !"CLOSED".equals(status)) {
             throw new BizException(400, "状态必须为 OPEN 或 CLOSED");
@@ -151,6 +169,20 @@ public class IssueService {
     private Issue getOrThrow(Long issueId) {
         Issue issue = issueMapper.selectById(issueId);
         if (issue == null) {
+            throw new BizException(404, "任务不存在");
+        }
+        return issue;
+    }
+
+    /** 无权限与不存在统一返回"任务不存在"，防止私有仓库探测编号存在性 */
+    private Issue getVisibleIssue(Long issueId) {
+        Issue issue = issueMapper.selectById(issueId);
+        if (issue == null) {
+            throw new BizException(404, "任务不存在");
+        }
+        try {
+            permissionService.check(issue.getRepoId(), RepoRole.GUEST);
+        } catch (BizException e) {
             throw new BizException(404, "任务不存在");
         }
         return issue;
@@ -177,7 +209,7 @@ public class IssueService {
         m.put("title", i.getTitle());
         m.put("status", i.getStatus());
         m.put("createdAt", i.getCreatedAt());
-        m.put("author", authService.userInfo(authService.getById(i.getAuthorId())));
+        m.put("author", authService.userInfoById(i.getAuthorId()));
         User assignee = i.getAssigneeId() == null ? null : authService.getById(i.getAssigneeId());
         m.put("assignee", assignee == null ? null : authService.userInfo(assignee));
         m.put("commentCount", commentMapper.selectCount(Wrappers.<IssueComment>lambdaQuery()

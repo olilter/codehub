@@ -34,11 +34,26 @@ public class OpenAiLlmClient implements LlmClient {
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15)).build();
 
+    /** 启动即提示配置缺口，避免拖到第一次调用才暴露 */
+    @jakarta.annotation.PostConstruct
+    public void validateConfig() {
+        if (props.isEnabled() && (isBlank(props.getApiKey()) || isBlank(props.getBaseUrl()) || isBlank(props.getModel()))) {
+            log.warn("provider=openai 但 api-key/base-url/model 未配置完整，AI 调用将失败；请设置 CODEHUB_AI_KEY 或改用 provider: mock 联调");
+        }
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
     @Override
     public LlmResult chat(List<Message> messages, List<ToolSpec> tools, Consumer<String> onDelta) {
         if (props.getApiKey() == null || props.getApiKey().isBlank()
                 || props.getModel() == null || props.getModel().isBlank()) {
             throw new BizException(500, "AI 配置缺失：请先设置 codehub.ai.api-key 与 codehub.ai.model");
+        }
+        if (props.getBaseUrl() == null || props.getBaseUrl().isBlank()) {
+            throw new BizException(500, "AI 配置缺失：请先设置 codehub.ai.base-url");
         }
         String url = props.getBaseUrl().replaceAll("/+$", "") + "/chat/completions";
         String body = buildBody(messages, tools);

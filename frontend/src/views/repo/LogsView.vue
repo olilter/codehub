@@ -1,5 +1,9 @@
 <template>
-  <div class="card">
+  <div class="card" style="text-align:center;padding:32px" v-if="!canAdmin">
+    <h3 style="margin-top:0">无权限</h3>
+    <p class="muted">仅仓库管理员及以上可查看操作日志。</p>
+  </div>
+  <div class="card" v-else>
     <h3 style="margin-top:0">操作日志</h3>
     <el-table :data="logs" v-loading="loading" empty-text="暂无日志">
       <el-table-column label="操作" width="160">
@@ -25,6 +29,7 @@ import api from '../../api'
 import { fmtTime, timeAgo } from '../../utils/format'
 
 const repoId = inject('repoId')
+const canAdmin = inject('canAdmin')
 const logs = ref([])
 const loading = ref(false)
 
@@ -35,6 +40,8 @@ const actionLabel = {
   CREATE_ISSUE: '创建任务', ISSUE_COMMENT: '任务评论', ASSIGN_ISSUE: '指派任务', ISSUE_STATUS: '变更任务状态',
   CREATE_PR: '发起PR', PR_COMMENT: 'PR评论', PR_REVIEW: '提交审核', MERGE_PR: '合并PR',
   CLOSE_PR: '关闭PR', REOPEN_PR: '重新打开PR',
+  DELETE_PR_COMMENT: '删除PR评论', DELETE_ISSUE_COMMENT: '删除任务评论',
+  AI_REVIEW: 'AI初审', PR_AI_REVIEWED: 'AI初审完成',
   WEB_COMMIT: '网页提交', CREATE_BRANCH: '新建分支', DELETE_BRANCH: '删除分支',
   CREATE_TAG: '新建标签', DELETE_TAG: '删除标签'
 }

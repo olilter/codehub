@@ -1,5 +1,10 @@
 <template>
-  <div v-loading="!issue">
+  <div v-loading="!issue && !loadError">
+    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
+      <h3 style="margin-top:0">无法加载任务</h3>
+      <p class="muted">{{ loadError }}</p>
+      <el-button type="primary" @click="load">重试</el-button>
+    </div>
     <template v-if="issue">
       <div class="card">
         <div class="flex">
@@ -32,6 +37,8 @@
             <Avatar :name="c.user?.nickname" :size="22" />
             <b>{{ c.user?.nickname }}</b>
             <span class="muted" :title="fmtTime(c.createdAt)">{{ timeAgo(c.createdAt) }}</span>
+            <div class="spacer"></div>
+            <el-button v-if="c.canDelete" size="small" text type="danger" @click="removeComment(c.id)">删除</el-button>
           </div>
           <div style="white-space:pre-wrap;margin-top:4px">{{ c.content }}</div>
         </div>
@@ -58,6 +65,7 @@ const route = useRoute()
 const repoId = inject('repoId')
 const canDevelop = inject('canDevelop')
 const issue = ref(null)
+const loadError = ref('')
 const members = ref([])
 const newComment = ref('')
 const assigneeId = ref(null)
@@ -65,7 +73,13 @@ const assigneeId = ref(null)
 const issueId = computed(() => route.params.issueId)
 
 async function load() {
-  issue.value = await api.get(`/issues/${issueId.value}`)
+  loadError.value = ''
+  try {
+    issue.value = await api.get(`/issues/${issueId.value}`)
+  } catch (e) {
+    loadError.value = e.message || '任务不存在或无权访问'
+    return
+  }
   assigneeId.value = issue.value.assignee?.id || null
 }
 
@@ -73,6 +87,11 @@ async function postComment() {
   if (!newComment.value.trim()) return ElMessage.warning('请输入评论内容')
   await api.post(`/issues/${issueId.value}/comments`, { content: newComment.value })
   newComment.value = ''
+  load()
+}
+
+async function removeComment(commentId) {
+  await api.delete(`/issues/${issueId.value}/comments/${commentId}`)
   load()
 }
 

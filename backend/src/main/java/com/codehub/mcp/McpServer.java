@@ -60,7 +60,8 @@ public class McpServer {
             return notification ? null : error(id, -32602, e.getMessage());
         } catch (Exception e) {
             log.error("MCP 处理异常: method={}", method, e);
-            return notification ? null : error(id, -32603, "Internal error: " + e.getMessage());
+            // 内部异常细节只进日志，不随协议回传
+            return notification ? null : error(id, -32603, "Internal error，请查看服务端日志");
         }
     }
 
@@ -107,7 +108,7 @@ public class McpServer {
             result.put("isError", true);
         } catch (Exception e) {
             log.warn("MCP 工具执行异常: {}", name, e);
-            content.addObject().put("type", "text").put("text", "工具执行失败: " + e.getMessage());
+            content.addObject().put("type", "text").put("text", "工具执行失败: 服务端异常，请检查配置或稍后重试");
             result.put("isError", true);
         }
         return result;

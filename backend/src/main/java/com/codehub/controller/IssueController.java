@@ -47,6 +47,13 @@ public class IssueController {
         return Result.ok();
     }
 
+    @DeleteMapping("/api/issues/{issueId}/comments/{commentId}")
+    @OpLog(action = "DELETE_ISSUE_COMMENT")
+    public Result<Void> deleteComment(@PathVariable Long issueId, @PathVariable Long commentId) {
+        issueService.deleteComment(issueId, commentId);
+        return Result.ok();
+    }
+
     @PutMapping("/api/issues/{issueId}/assignee")
     @OpLog(action = "ASSIGN_ISSUE")
     public Result<Void> assign(@PathVariable Long issueId, @RequestBody AssignReq req) {

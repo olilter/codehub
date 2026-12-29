@@ -17,8 +17,8 @@ public class JwtUtil {
 
     public JwtUtil(CodeHubProperties props) {
         String secret = props.getJwt().getSecret();
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException("JWT 密钥未配置：请设置环境变量 CODEHUB_JWT_SECRET 或 backend/config/secrets-local.yml");
+        if (secret == null || secret.isBlank() || secret.contains("change-me") || secret.startsWith("your-")) {
+            throw new IllegalStateException("JWT 密钥未正确配置：请设置环境变量 CODEHUB_JWT_SECRET 或在 backend/config/secrets-local.yml 填入随机密钥（模板占位值不可用）");
         }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expireMillis = props.getJwt().getExpireHours() * 3600_000L;

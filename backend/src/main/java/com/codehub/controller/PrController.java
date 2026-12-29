@@ -26,9 +26,9 @@ public class PrController {
     private final PrService prService;
     private final AiReviewService aiReviewService;
 
-    /** AI 初审：SSE 流式返回 Agent 执行过程，结束后意见以 AI 身份落评论区（写操作用 POST） */
+    /** AI 初审：SSE 流式返回 Agent 执行过程，结束后意见以 AI 身份落评论区（写操作用 POST）。
+     *  审计走 agent_task 表：SSE 立即返回，@OpLog 会在流开始时误记成功，故不加 */
     @PostMapping("/api/prs/{prId}/ai-review")
-    @OpLog(action = "AI_REVIEW")
     public SseEmitter aiReview(@PathVariable Long prId) {
         return aiReviewService.start(prId);
     }

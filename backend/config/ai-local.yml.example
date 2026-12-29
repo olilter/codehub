@@ -2,4 +2,4 @@
 # provider: mock=无密钥联调 | openai=OpenAI 兼容端点（阿里 Token Plan / Ollama 等）
 codehub:
   ai:
-    api-key: ${CODEHUB_AI_KEY:your-api-key}
+    api-key: ${CODEHUB_AI_KEY:}

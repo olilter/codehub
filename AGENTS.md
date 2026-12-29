@@ -29,12 +29,14 @@
 ## 三、启动方式
 
 ```bash
-# 后端（端口 8080）
+# 后端（端口 8080）——本机 tools 目录用绝对 mvn，或仓库自带 wrapper（首次自动下载）
 cd E:\IDEA\codehub\backend
 ..\tools\apache-maven-3.9.9\bin\mvn -s ..\tools\settings.xml spring-boot:run
+# 或： ./mvnw -s ../tools/settings.xml spring-boot:run   （Linux/macOS/Git Bash）
+# 单元测试： mvn -s ../tools/settings.xml test  / ./mvnw test
 # 前端（端口 5173，代理 /api 和 /git 到 8080）
 cd E:\IDEA\codehub\frontend
-npm run dev
+npm run dev   # 静态检查：npm run lint
 ```
 
 - IDEA 启动：打开 `E:\IDEA\codehub\backend`，SDK 选 17，运行 `CodeHubApplication`；working directory 保持 backend 默认值（仓库路径是相对路径 `../data/repos`）
@@ -72,6 +74,7 @@ npm run dev
 
 | **健壮性修复批次**（2026-12-29，16 项审计问题全部修复，35 项接口/Git 实测 + 浏览器 UI 冒烟全过，已提交 ced2c18 并 push，标签 v2.1.0） | ① Issue 取消指派/重开 null 写入（lambdaUpdate 显式 set）② 通知 content 统一截断 500（评论 TEXT 不再拖垮整笔事务）③ **合并两阶段**：GitDiffService.planMerge（建提交对象不动引用）→ DB 写 MERGED → applyMerge（推进引用），失败事务回滚无脏状态；merge 前 isMergedInto 幂等检查，残留状态补记不造重复合并提交；合并通知 try/catch 不拖累主流程 ④ 统计总提交数/贡献者改全分支+标签完整遍历（TOPO+时间序），趋势仍 30 天窗口 ⑤ 公开仓库匿名浏览：RepoController detail/members 加 @Anonymous（Code/Stats/PR/Issue 读接口原本已有）⑥ Git 通道匿名可 clone 公开仓库（filter 放行→resolver 按 visibility 授 GUEST），推送仍须 DEVELOPER ⑦ **ReceivePack PreReceiveHook 保护默认分支**：禁删除、禁非快进强推（与网页端对等）⑧ 仓库删除=deleted 写自身 id（避同名唯一键冲突，repo.deleted 已改 BIGINT）+ 磁盘目录归档改名 `.deleted-{id}`，同名可重建 ⑨ PR/Issue 取号：RepoMapper.lockForNumber 行锁串行 + **事务 READ_COMMITTED**（RR 快照读会让行锁失效）+ DuplicateKey 重试兜底 ⑩ 行评版本锚定：pr_comment 加 side 列（OLD/NEW），DiffResult 加 headSha；DiffViewer 只渲染 commitSha=当前 diff 头的评论，删除行按 OLD+旧行号渲染；过期行评转讨论区带"历史版本"标签；PrDetail 各请求独立容错 ⑪ 关闭/重开按钮仅作者或 ADMIN+ 可见；删除仓库危险区仅 OWNER 可见 ⑫ 源分支被删的 PR：diff 回退发起时 sourceSha，页面不再一断全断 ⑬ >2MB 预览显式 getSize 检查返 400 友好提示；RepoLayout 加载失败显示错误卡片不再死转圈 ⑭ OpLogAspect 从 prId/issueId 反查 repoId，PR/Issue 操作入仓库日志；deleteComment 补 @OpLog ⑮ 教练真实停止：/api/coach/stop + 代际令牌（stop 立即释放会话，旧线程不影响新提问）；AI 初审 insert/submit 失败释放 running 标记（不再永久 409）⑯ **AuthInterceptor 身份泄漏修复**：实现 AsyncHandlerInterceptor，SSE 异步启动即清 UserContext + preHandle 开头兜底清（否则线程复用把上个用户身份带给匿名请求）。**数据库迁移已对运行库执行**：pr_comment.side、repo.deleted BIGINT |
 | **安全批+工程快赢**（2026-12-29，44 项实测全过含 35 项回归，已提交 ced2c18 并 push，标签 v2.1.0） | JWT 密钥/DB 口令移出仓库（secrets-local.yml，模板入库），JWT 72h→24h，密钥缺失启动即失败；stats 不再返回 recentLogs（匿名可见日志漏洞）；userInfo 剥离 email（/me 保留）；CORS 收紧 localhost:5173；登录/注册单 IP 限流 20 次/分（RateLimitFilter）；密码下限 8 位；注册错误不明示用户名存在；500 不回传内部消息；日志 debug→info；OpLog 参数脱敏截断；Git 通道统一"不存在或无权"防探测；建仓响应去 diskPath；安全响应头（后端 Filter+Vite dev headers 含 CSP，浏览器实测星图/统计/工作台零报错）；**设置页改默认分支同步裸仓库 HEAD+校验分支存在**；AI 初审 GET→POST；**Boot 3.2.5→3.2.12**（3.2 线最终补丁，全量回归无异常）；前后端版本统一 2.1.0；新增 README/CHANGELOG/LICENSE(MIT)/配置模板；AGENTS.md 校正（AI 已完成/12 表）。**用户待办：阿里控制台轮换旧 AI key** |
+| **87 项审计批次修复**（2026-12-29，v2.1.0 之后，未提交） | 高危：① 建仓改"先写库再建盘"（DB 插入失败不留孤儿目录，Git 初始化失败清目录并回滚）② 删仓库的磁盘归档改名移到**事务提交后**（回滚时路径不变）③ 改默认分支改"先更新库再同步 HEAD"（同步失败回滚）④ Git Basic 认证加**单 IP 失败限流**（5 分钟 20 次）且**错凭证直接 401 不再降级匿名**⑤ JGit 7.1.0→**7.1.1**（修 CVE-2025-4949）⑥ 全局异常补坏 JSON/缺参/类型不符/超长/方法不支持→400/405/413，不再落 500。中危：⑦ requests DTO 全面加 @Size（对齐列宽，超长 400 非 500）⑧ 注册先查后插改唯一键兜底（并发同名不 500）；登录用户不存在也跑一次 BCrypt 抹平时序⑨ 读接口权限探测统一（PR/Issue 无权限与不存在都返同一条 404，防编号枚举）⑩ PR merge 加 `FOR UPDATE` 行锁 + reopen 后重新加锁查重；同分支对查重移到锁后⑪ 通知写入统一 try/catch（通知失败不回滚评论/指派）⑫ 用户已注销时 userInfo 载荷空安全（新增 userInfoById 占位）；AuthInterceptor 每次校验用户存在（注销即失效）⑬ 统计不再吞 Git 异常（目录缺失报错非假装 0）、贡献者按邮箱去重、工作台排除已删仓库⑭ ToolRegistry AI diff 源分支删除回退 sourceSha；提交列表 off-by-one 修（多返回1条）⑮ normalizePath 改分段校验（拒绝空段/./.. 但放行 foo..bar）；disk_path 经 resolveRepoDir 校验不逃逸 repoRoot⑯ applyMerge 不再把 FORCED 当成功；网页提交上限对齐 multipart（5 文件×10MB≤55MB，max-request-size 50→55MB）⑰ OpLog CREATE_REPO 从返回值回填 repoId⑱ MCP 错误/GET/DELETE 补认证与不回传内部异常⑨ 教练/AI 评审加单用户限流 + 教练会话空闲定时清理⑳ 演示密钥模板去掉可用占位默认值。工程：Maven Wrapper（mvnw，aliyun 源）、AgentBootstrap 启动自动迁移旧库列（pr_comment.side/repo.deleted BIGINT）、存量库升级 SQL、GitHub Actions CI、后端首个单测（JwtUtil/路径校验/normalize 9 例全过）、前端 ESLint、CHANGELOG 补 v1.1.0 节、README 改 mvnw+127.0.0.1+MCP+seed-demo.sh 说明。**未做（需用户决策）**：Spring Boot 升 3.3/3.4（现锁 3.2.12 线）、HTTPS/反向代理、localStorage→httpOnly Cookie、仓库重命名 API、级联删除成员/PR（当前按数据主权归档保留）、完整 E2E 测试套件 |
 
 ## 五、已踩过的坑（重要）
 
@@ -106,6 +109,9 @@ npm run dev
 29. **SSE 异步请求不走 afterCompletion，ThreadLocal 身份泄漏**（2026-12-29 浏览器实测抓到）：异步启动时 Spring 调 `afterConcurrentHandlingStarted` 而非 afterCompletion，Tomcat 线程带着 UserContext 被复用 → 匿名请求读到上个用户身份（公开仓库显示"拥有者"+管理标签页，安全漏洞）→ AuthInterceptor 改实现 **AsyncHandlerInterceptor**（注意不是 HandlerInterceptor，后者没有该方法），异步启动即清 + preHandle 开头兜底清
 30. **JGit 7 推送拒绝 API**（2026-12-29）：`ReceivePack.sendError` 只收 String；`ReceiveCommand.reject(IOException)` 是包私有 → 逐条拒绝用 `cmd.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "原因")`
 31. **Windows 凭据管理器污染"匿名"git 测试**（2026-12-29）：用户练手 push 过 localhost:8080，凭据已缓存 → 不带账号的 clone/push 实际自动带凭据，匿名测试假通过/假失败 → 匿名 git 命令一律加 `-c credential.helper=` 禁用助手
+
+32. **JGit `RefUpdate.Result` 没有 `OK` 常量**（2026-12-29 编译报错）：判断 ref 更新成功要用白名单枚举 `NEW/FORCED/FAST_FORWARD/NO_CHANGE`（`link()` 成功返回 `FORCED` 或 `NEW`），别写不存在的 `.OK`；切换默认分支的 HEAD link 同理白名单。另 `applyMerge` 带 expectedOldObjectId 时 `FORCED` 属语义异常，不再当成功放行
+33. **改默认分支/建仓/删仓的 Git 写操作顺序**（2026-12-29）：MySQL 事务与 JGit 磁盘操作非原子，务必"**先做可回滚的 DB 写，把不可回滚的磁盘动作（建目录/归档改名/HEAD 推进）放最后或放 `TransactionSynchronization.afterCommit`**"，任一失败都能靠事务回滚保持一致；建目录失败还要手动 `deleteRecursively` 清理半成品
 
 ## 六、前端设计风格
 
@@ -142,7 +148,7 @@ npm run dev
 4. **答辩演示线**：建仓 → git push → 发 PR → 行级评论 → 审核 → 合并（冲突 PR 演示拒绝）
 5. 可选项（未做，勿擅自加）：WebSocket 实时通知、fork、代码搜索、SSH 协议
 6. 用户可能需要：运行视频录制、需求分析/系统设计/测试报告文档
-7. **代码状态（2026-12-26）**：网页文件提交 + 星图工作台 + 两轮前端设计打磨已一次性 commit（**6bae480**，33 文件 +1324/-179）并 push 到 `origin/main`，附注标签 **v1.2.0** → 6bae480 已推送（历史：v1.1.0 → e2c0fa7 视觉系统升级、v1.0 → 902847d）。工作区干净。commit/push 仍需用户明确要求。2026-12-25 那批"宇宙世界观"扩展（PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱等）已全部回退，**勿重做**
+7. **代码状态（2026-12-29 更新）**：v2.1.0（健壮性+安全两批）已 commit `ced2c18` 并 push、打标签；**本 87 项审计批次修复尚未 commit**（工作区有大量改动，见第四节末行与 CHANGELOG Unreleased）。历史标签链：v1.0→902847d、v1.1.0→视觉升级、v1.2.0→6bae480、v2.0.0→AI/教练、v2.1.0→ced2c18。commit/push 仍需用户明确要求。2026-12-25 那批"宇宙世界观"扩展（PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱等）已全部回退，**勿重做**
 8. **论文素材可加**：提交图谱的泳道分配算法 + RevWalk 多起点拓扑遍历，是"Git 语义 Web 化"的又一例证，可写进系统设计章节
 9. **用户反馈的交互直觉问题**：统计卡"看着能点但点不进去"已于 2026-12-26 通过去卡片化解决；PR/Issue/提交列表已于同日第一轮打磨改为整行可点（外观不变）；Diff 行号"假可点"已于第二轮修复（仅可评论行显示手型）
 10. **待用户授权清理**：测试仓库 `alice/ui-upload-scratch`（repoId=5，含网页提交实测数据）仍在仓库列表与磁盘 `data/repos/1/ui-upload-scratch.git`。删仓库不可逆，需用户明确授权（见第五节第 21 条）。用户 demo（id=1）master 已还原到测试前 `0a112e3`，其他分支（300 / feature/3 / feature/conflict / feature/hello）与 v1.0.0 标签均未受影响。**星图工作台实测在 alice/A（id=2）留下 additive 测试数据**：分支 `feature/graph-test`、提交 `1428d31`（graph-test.txt）、标签 `v0.1-test`、PR#1（id=7，星图工作台链路测试，**已关闭**；第二轮实测曾临时 reopen 验证后关回，时间线多两条留痕）——清理需用户授权

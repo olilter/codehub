@@ -1,10 +1,22 @@
 import { defineStore } from 'pinia'
 import api from '../api'
 
+// localStorage.user 被手改/截断成非法 JSON 时不能让应用启动崩溃
+function readStoredUser() {
+  try {
+    const raw = localStorage.getItem('user')
+    const parsed = raw ? JSON.parse(raw) : null
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch (e) {
+    localStorage.removeItem('user')
+    return null
+  }
+}
+
 export const useUserStore = defineStore('user', {
   state: () => ({
     token: localStorage.getItem('token') || '',
-    user: JSON.parse(localStorage.getItem('user') || 'null'),
+    user: readStoredUser(),
     unread: 0
   }),
   getters: {

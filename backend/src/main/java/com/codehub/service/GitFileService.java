@@ -6,6 +6,7 @@ import com.codehub.entity.Repo;
 import com.codehub.entity.User;
 import com.codehub.security.UserContext;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
@@ -23,13 +24,15 @@ import java.util.List;
  * 服务端是裸仓库没有工作区，因此沿用建仓时的思路——在内存 DirCache 上改索引、
  * 写树、造提交，再用 RefUpdate 期望旧值推进分支，避免并发覆盖。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GitFileService {
     private final GitBrowseService browseService;
     private final AuthService authService;
 
-    private static final int MAX_FILES = 50;
+    // 与 HTTP multipart 上限对齐：5 文件 × 10MB ≤ 55MB 总请求上限
+    private static final int MAX_FILES = 5;
     private static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
 
     /** content 为 null 且 delete=true 表示删除该路径 */
@@ -52,6 +55,18 @@ public class GitFileService {
             if (!c.delete() && c.content() != null && c.content().length > MAX_FILE_SIZE) {
                 throw new BizException(400, "单个文件不能超过 10MB: " + c.path());
             }
+        }
+        // 同批次内互斥路径检查：既加 a 又加 a/b 会让 writeTree 直接失败
+        List<String> batchPaths = new java.util.ArrayList<>();
+        for (FileChange c : changes) {
+            String norm = browseService.normalizePath(c.path());
+            for (String other : batchPaths) {
+                if (!c.delete() && (norm.equals(other) == false
+                        && (other.startsWith(norm + "/") || norm.startsWith(other + "/")))) {
+                    throw new BizException(400, "本次提交内路径冲突: " + norm + " 与 " + other);
+                }
+            }
+            batchPaths.add(norm);
         }
 
         String refName = Constants.R_HEADS + branch;
@@ -125,13 +140,17 @@ public class GitFileService {
                 return browseService.toCommitInfo(rw.parseCommit(commitId));
             }
         } catch (IOException e) {
-            throw new BizException(500, "提交失败: " + e.getMessage());
+            log.error("网页提交失败 repoId={} branch={}", repo.getId(), branch, e);
+            throw new BizException(500, "提交失败，请重试");
         }
     }
 
     /** 提交者身份取平台账号，与 Git HTTP 推送的署名保持一致 */
     private PersonIdent currentIdent() {
         User user = authService.getById(UserContext.userId());
+        if (user == null) {
+            throw new BizException(401, "用户不存在或已注销");
+        }
         String email = user.getEmail() == null || user.getEmail().isBlank()
                 ? user.getUsername() + "@codehub.local" : user.getEmail();
         return new PersonIdent(user.getNickname(), email);

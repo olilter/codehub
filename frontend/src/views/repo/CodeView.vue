@@ -161,7 +161,7 @@ const highlighted = computed(() => {
   } catch { return escapeHtml(file.value.content) }
 })
 
-function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
+function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;') }
 function fmtSize(n) { return n > 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B' }
 function joinPath(dir, name) { return dir ? dir + '/' + name : name }
 

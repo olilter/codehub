@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.util.Map;
+
 /** AOP操作日志切面：关键行为成功后异步落库，失败不影响业务 */
 @Slf4j
 @Aspect
@@ -28,8 +30,8 @@ public class OpLogAspect {
     private final PullRequestMapper prMapper;
     private final IssueMapper issueMapper;
 
-    @AfterReturning("@annotation(opLog)")
-    public void record(JoinPoint jp, OpLog opLog) {
+    @AfterReturning(pointcut = "@annotation(opLog)", returning = "returnObj")
+    public void record(JoinPoint jp, OpLog opLog, Object returnObj) {
         try {
             OperationLog entry = new OperationLog();
             entry.setUserId(UserContext.userId());
@@ -45,6 +47,12 @@ public class OpLogAspect {
                         break;
                     }
                 }
+            }
+            // 创建类接口无 repoId 入参：从返回值里的仓库 id 回填（如 CREATE_REPO）
+            if (entry.getRepoId() == null && opLog.action().endsWith("_REPO")
+                    && returnObj instanceof com.codehub.common.Result<?> res
+                    && res.getData() instanceof Map<?, ?> map && map.get("id") instanceof Long rid) {
+                entry.setRepoId(rid);
             }
             // PR/Issue 操作的路径参数是 prId/issueId，反查所属仓库，保证仓库日志页可见
             if (entry.getRepoId() == null) {

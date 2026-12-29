@@ -60,13 +60,6 @@ public class PrService {
         } finally {
             repoGit.close();
         }
-        if (prMapper.selectCount(Wrappers.<PullRequest>lambdaQuery()
-                .eq(PullRequest::getRepoId, repoId)
-                .eq(PullRequest::getSourceBranch, sourceBranch)
-                .eq(PullRequest::getTargetBranch, targetBranch)
-                .in(PullRequest::getStatus, "OPEN", "REVIEWING")) > 0) {
-            throw new BizException(400, "相同分支间已存在进行中的PR");
-        }
         PullRequest pr = new PullRequest();
         pr.setRepoId(repoId);
         pr.setTitle(title.trim());
@@ -78,6 +71,8 @@ public class PrService {
         pr.setAuthorId(UserContext.userId());
         // 锁仓库行串行取号，并发创建不会撞唯一键
         repoMapper.lockForNumber(repoId);
+        // 同分支对查重放在加锁之后，并发创建无法做出两个进行中的同向 PR
+        assertNoOpenPrBetween(repoId, sourceBranch, targetBranch, null);
         // 并发创建时 max+1 可能撞唯一键，重试重新取号
         for (int attempt = 0; ; attempt++) {
             pr.setNumber(nextNumber(repoId));
@@ -113,8 +108,7 @@ public class PrService {
     }
 
     public Map<String, Object> detail(Long prId) {
-        PullRequest pr = getPrOrThrow(prId);
-        permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        PullRequest pr = getVisiblePr(prId);
         Map<String, Object> m = briefMap(pr);
         m.put("description", pr.getDescription());
         m.put("sourceSha", pr.getSourceSha());
@@ -126,8 +120,8 @@ public class PrService {
     }
 
     public DiffResult diff(Long prId) {
-        PullRequest pr = getPrOrThrow(prId);
-        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        PullRequest pr = getVisiblePr(prId);
+        Repo repo = permissionService.getRepoOrThrow(pr.getRepoId());
         // 已合并的PR展示合并提交引入的变更（分支合入后直接对比会为空）
         if ("MERGED".equals(pr.getStatus()) && pr.getMergeSha() != null) {
             return diffService.diffCommit(repo, pr.getMergeSha());
@@ -144,8 +138,8 @@ public class PrService {
     }
 
     public GitDiffService.MergePreview mergePreview(Long prId) {
-        PullRequest pr = getPrOrThrow(prId);
-        Repo repo = permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        PullRequest pr = getVisiblePr(prId);
+        Repo repo = permissionService.getRepoOrThrow(pr.getRepoId());
         return diffService.previewMerge(repo, pr.getSourceBranch(), pr.getTargetBranch());
     }
 
@@ -161,6 +155,17 @@ public class PrService {
         }
         if ((filePath == null) != (lineNumber == null)) {
             throw new BizException(400, "行级评论需同时提供文件路径与行号");
+        }
+        if (filePath != null) {
+            if (filePath.isBlank()) {
+                throw new BizException(400, "行级评论的文件路径不能为空");
+            }
+            if (lineNumber < 1) {
+                throw new BizException(400, "行号必须为正整数");
+            }
+        }
+        if (commitSha != null && !commitSha.matches("(?i)[0-9a-f]{4,40}")) {
+            throw new BizException(400, "commitSha 格式非法");
         }
         PrComment c = new PrComment();
         c.setPrId(prId);
@@ -211,8 +216,7 @@ public class PrService {
     }
 
     public List<Map<String, Object>> listComments(Long prId) {
-        PullRequest pr = getPrOrThrow(prId);
-        permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        PullRequest pr = getVisiblePr(prId);
         List<Map<String, Object>> result = new ArrayList<>();
         for (PrComment c : commentMapper.selectList(Wrappers.<PrComment>lambdaQuery()
                 .eq(PrComment::getPrId, prId).orderByAsc(PrComment::getId))) {
@@ -224,7 +228,7 @@ public class PrService {
             m.put("side", c.getSide());
             m.put("commitSha", c.getCommitSha());
             m.put("createdAt", c.getCreatedAt());
-            m.put("user", authService.userInfo(authService.getById(c.getUserId())));
+            m.put("user", authService.userInfoById(c.getUserId()));
             result.add(m);
         }
         return result;
@@ -232,8 +236,7 @@ public class PrService {
 
     @Transactional
     public void deleteComment(Long prId, Long commentId) {
-        PullRequest pr = getPrOrThrow(prId);
-        permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        PullRequest pr = getVisiblePr(prId);
         PrComment c = commentMapper.selectById(commentId);
         if (c == null || !c.getPrId().equals(prId)) {
             throw new BizException(404, "评论不存在");
@@ -283,7 +286,12 @@ public class PrService {
 
     @Transactional
     public String merge(Long prId) {
-        PullRequest pr = getPrOrThrow(prId);
+        // 行锁住 PR：并发合并只有一个能进入，第二个等待后看到 MERGED 被 assertActive 拒绝
+        PullRequest pr = prMapper.selectOne(Wrappers.<PullRequest>lambdaQuery()
+                .eq(PullRequest::getId, prId).last("FOR UPDATE"));
+        if (pr == null) {
+            throw new BizException(404, "PR不存在");
+        }
         Repo repo = permissionService.check(pr.getRepoId(), RepoRole.DEVELOPER);
         assertActive(pr);
         boolean isAdmin = permissionService.resolveRole(UserContext.userId(), repo).covers(RepoRole.ADMIN);
@@ -347,12 +355,19 @@ public class PrService {
 
     @Transactional
     public void reopen(Long prId) {
-        PullRequest pr = getPrOrThrow(prId);
+        PullRequest pr = prMapper.selectOne(Wrappers.<PullRequest>lambdaQuery()
+                .eq(PullRequest::getId, prId).last("FOR UPDATE"));
+        if (pr == null) {
+            throw new BizException(404, "PR不存在");
+        }
         Repo repo = permissionService.check(pr.getRepoId(), RepoRole.GUEST);
         if (!"CLOSED".equals(pr.getStatus()) && !"REJECTED".equals(pr.getStatus())) {
             throw new BizException(400, "只有已关闭/已拒绝的PR可以重开");
         }
         requireAuthorOrAdmin(pr, repo);
+        // 重开同样受"同分支对只允许一个进行中 PR"约束
+        repoMapper.lockForNumber(pr.getRepoId());
+        assertNoOpenPrBetween(pr.getRepoId(), pr.getSourceBranch(), pr.getTargetBranch(), pr.getId());
         pr.setStatus("OPEN");
         prMapper.updateById(pr);
         addEvent(prId, "REOPENED", null);
@@ -360,12 +375,39 @@ public class PrService {
 
     // ---------- 内部工具 ----------
 
+    /** 匿名可见性读取：无权限与不存在统一返回"PR不存在"，防止私有仓库探测编号存在性 */
+    public PullRequest getVisiblePr(Long prId) {
+        PullRequest pr = prMapper.selectById(prId);
+        if (pr == null) {
+            throw new BizException(404, "PR不存在");
+        }
+        try {
+            permissionService.check(pr.getRepoId(), RepoRole.GUEST);
+        } catch (BizException e) {
+            throw new BizException(404, "PR不存在");
+        }
+        return pr;
+    }
+
     public PullRequest getPrOrThrow(Long prId) {
         PullRequest pr = prMapper.selectById(prId);
         if (pr == null) {
             throw new BizException(404, "PR不存在");
         }
         return pr;
+    }
+
+    /** 同一分支对仅允许一个进行中 PR；excludePrId 用于重开自身时跳过 */
+    private void assertNoOpenPrBetween(Long repoId, String sourceBranch, String targetBranch, Long excludePrId) {
+        var q = Wrappers.<PullRequest>lambdaQuery()
+                .eq(PullRequest::getRepoId, repoId)
+                .eq(PullRequest::getSourceBranch, sourceBranch)
+                .eq(PullRequest::getTargetBranch, targetBranch)
+                .in(PullRequest::getStatus, "OPEN", "REVIEWING");
+        if (excludePrId != null) q.ne(PullRequest::getId, excludePrId);
+        if (prMapper.selectCount(q) > 0) {
+            throw new BizException(400, "相同分支间已存在进行中的PR");
+        }
     }
 
     private void assertActive(PullRequest pr) {
@@ -425,7 +467,7 @@ public class PrService {
         m.put("status", pr.getStatus());
         m.put("createdAt", pr.getCreatedAt());
         m.put("updatedAt", pr.getUpdatedAt());
-        m.put("author", authService.userInfo(authService.getById(pr.getAuthorId())));
+        m.put("author", authService.userInfoById(pr.getAuthorId()));
         m.put("commentCount", commentMapper.selectCount(Wrappers.<PrComment>lambdaQuery().eq(PrComment::getPrId, pr.getId())));
         return m;
     }
@@ -439,7 +481,7 @@ public class PrService {
             m.put("verdict", r.getVerdict());
             m.put("comment", r.getComment());
             m.put("createdAt", r.getCreatedAt());
-            m.put("reviewer", authService.userInfo(authService.getById(r.getReviewerId())));
+            m.put("reviewer", authService.userInfoById(r.getReviewerId()));
             result.add(m);
         }
         return result;

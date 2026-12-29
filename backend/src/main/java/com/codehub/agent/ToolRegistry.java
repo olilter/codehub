@@ -84,7 +84,15 @@ public class ToolRegistry {
         if ("MERGED".equals(pr.getStatus()) && pr.getMergeSha() != null) {
             return diffService.diffCommit(ctx.repo(), pr.getMergeSha());
         }
-        return diffService.diffBranches(ctx.repo(), pr.getTargetBranch(), pr.getSourceBranch());
+        try {
+            return diffService.diffBranches(ctx.repo(), pr.getTargetBranch(), pr.getSourceBranch());
+        } catch (com.codehub.common.BizException e) {
+            // 与网页端对齐：源分支被删时退回发起时快照
+            if (e.getCode() == 404 && pr.getSourceSha() != null) {
+                return diffService.diffBranches(ctx.repo(), pr.getTargetBranch(), pr.getSourceSha());
+            }
+            throw e;
+        }
     }
 
     private String renderDiff(DiffResult diff) {

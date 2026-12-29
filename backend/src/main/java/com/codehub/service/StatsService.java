@@ -7,6 +7,7 @@ import com.codehub.security.PermissionService;
 import com.codehub.security.RepoRole;
 import com.codehub.security.UserContext;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Ref;
@@ -23,6 +24,7 @@ import java.time.ZoneId;
 import java.util.*;
 
 /** 统计看板：仓库活跃度、提交趋势与评审情况 */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class StatsService {
@@ -46,6 +48,7 @@ public class StatsService {
         long cutoff = today.minusDays(29).atStartOfDay(ZoneId.systemDefault()).toEpochSecond();
         int totalCommits = 0;
         Set<String> authors = new HashSet<>();
+        // Git 打开失败不再吞掉：仓库目录缺失时报错，而不是假装 0 提交
         try (Repository repository = browseService.open(repo)) {
             try (RevWalk rw = new RevWalk(repository)) {
                 for (Ref ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS)) {
@@ -62,7 +65,8 @@ public class StatsService {
                 rw.sort(RevSort.COMMIT_TIME_DESC);
                 for (RevCommit c : rw) {
                     totalCommits++;
-                    authors.add(c.getAuthorIdent().getName());
+                    // 按邮箱去重：显示名可重复/可改，邮箱才是贡献者身份
+                    authors.add(c.getAuthorIdent().getEmailAddress().toLowerCase());
                 }
             }
             // 近30天提交趋势（默认分支）
@@ -79,8 +83,11 @@ public class StatsService {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (com.codehub.common.BizException e) {
+            throw e;
+        } catch (Exception e) {
             // 空仓库或引用缺失时趋势全为0
+            log.warn("统计读取Git失败 repoId={}", repoId, e);
         }
         m.put("totalCommits", totalCommits);
         m.put("authorCount", authors.size());
@@ -104,26 +111,29 @@ public class StatsService {
         return m;
     }
 
-    /** 个人工作台：我的仓库/待办概览 */
+    /** 个人工作台：我的仓库/待办概览（排除已删除仓库，逻辑删除自动过滤） */
     public Map<String, Object> dashboard() {
         Long userId = UserContext.userId();
         List<RepoMember> memberships = memberMapper.selectList(Wrappers.<RepoMember>lambdaQuery()
                 .eq(RepoMember::getUserId, userId));
-        List<Long> repoIds = memberships.stream().map(RepoMember::getRepoId).toList();
+        List<Long> memberRepoIds = memberships.stream().map(RepoMember::getRepoId).toList();
+        List<Long> liveRepoIds = memberRepoIds.isEmpty() ? List.of()
+                : repoMapper.selectBatchIds(memberRepoIds).stream().map(Repo::getId).toList();
         Map<String, Object> m = new HashMap<>();
-        m.put("myRepoCount", memberships.size());
+        m.put("myRepoCount", liveRepoIds.size());
         m.put("ownedRepoCount", repoMapper.selectCount(Wrappers.<Repo>lambdaQuery().eq(Repo::getOwnerId, userId)));
-        if (repoIds.isEmpty()) {
+        if (liveRepoIds.isEmpty()) {
             m.put("openPrCount", 0);
             m.put("myOpenPrCount", 0);
             m.put("assignedIssueCount", 0);
         } else {
             m.put("openPrCount", prMapper.selectCount(Wrappers.<PullRequest>lambdaQuery()
-                    .in(PullRequest::getRepoId, repoIds).in(PullRequest::getStatus, "OPEN", "REVIEWING")));
+                    .in(PullRequest::getRepoId, liveRepoIds).in(PullRequest::getStatus, "OPEN", "REVIEWING")));
             m.put("myOpenPrCount", prMapper.selectCount(Wrappers.<PullRequest>lambdaQuery()
                     .eq(PullRequest::getAuthorId, userId).in(PullRequest::getStatus, "OPEN", "REVIEWING")));
             m.put("assignedIssueCount", issueMapper.selectCount(Wrappers.<Issue>lambdaQuery()
-                    .eq(Issue::getAssigneeId, userId).eq(Issue::getStatus, "OPEN")));
+                    .eq(Issue::getAssigneeId, userId).eq(Issue::getStatus, "OPEN")
+                    .in(Issue::getRepoId, liveRepoIds)));
         }
         return m;
     }

@@ -19,8 +19,11 @@ import org.eclipse.jgit.dircache.DirCacheBuilder;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.File;
 import java.io.IOException;
@@ -54,25 +57,9 @@ public class RepoService {
             throw new BizException(400, "仓库名只能包含字母/数字/._-，且以字母数字开头");
         }
         Long userId = UserContext.userId();
-        if (repoMapper.selectCount(Wrappers.<Repo>lambdaQuery()
-                .eq(Repo::getOwnerId, userId).eq(Repo::getName, name)) > 0) {
-            throw new BizException(400, "同名仓库已存在");
-        }
         String diskPath = userId + "/" + name + ".git";
-        File dir = new File(props.getRepoRoot(), diskPath);
-        if (dir.exists()) {
-            throw new BizException(400, "仓库目录已存在，请更换名称");
-        }
-        // JGit 初始化裸仓库
-        try (Repository repository = new FileRepositoryBuilder().setGitDir(dir).setBare().build()) {
-            repository.create(true);
-            if (initReadme) {
-                initFirstCommit(repository, name, description);
-            }
-        } catch (IOException e) {
-            throw new BizException(500, "初始化Git仓库失败: " + e.getMessage());
-        }
 
+        // 先写数据库再建磁盘目录：插入失败不留孤儿目录，同名可继续重建
         Repo repo = new Repo();
         repo.setName(name);
         repo.setOwnerId(userId);
@@ -80,17 +67,49 @@ public class RepoService {
         repo.setVisibility(isPublic ? 1 : 0);
         repo.setDefaultBranch("master");
         repo.setDiskPath(diskPath);
-        repoMapper.insert(repo);
+        try {
+            repoMapper.insert(repo);
+        } catch (DuplicateKeyException e) {
+            throw new BizException(400, "同名仓库已存在");
+        }
 
         RepoMember owner = new RepoMember();
         owner.setRepoId(repo.getId());
         owner.setUserId(userId);
         owner.setRole(RepoRole.OWNER.name());
         memberMapper.insert(owner);
+
+        // JGit 初始化裸仓库；失败清理半成品目录并抛异常回滚数据库
+        File dir = new File(props.getRepoRoot(), diskPath);
+        if (dir.exists()) {
+            // 极端情况（进程崩溃残留）：归档让位，不阻塞重建
+            if (!dir.renameTo(new File(props.getRepoRoot(), diskPath + ".orphan-" + System.currentTimeMillis()))) {
+                throw new BizException(409, "仓库目录残留且无法归档，请联系管理员处理");
+            }
+        }
+        try (Repository repository = new FileRepositoryBuilder().setGitDir(dir).setBare().build()) {
+            repository.create(true);
+            if (initReadme) {
+                initFirstCommit(repository, name, description);
+            }
+        } catch (IOException e) {
+            deleteRecursively(dir);
+            log.error("初始化Git裸仓库失败 repo={}", diskPath, e);
+            throw new BizException(500, "初始化Git仓库失败，请重试");
+        }
         // 不返回 diskPath 等服务器内部路径
         Map<String, Object> result = detailMap(repo);
         result.put("myRole", RepoRole.OWNER.name());
         return result;
+    }
+
+    private static void deleteRecursively(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) for (File c : children) deleteRecursively(c);
+        }
+        if (!f.delete()) f.deleteOnExit();
     }
 
     /** 用内存DirCache构造README初始提交，使新仓库可直接浏览 */
@@ -108,8 +127,9 @@ public class RepoService {
             ObjectId treeId = dc.writeTree(inserter);
 
             User user = userMapper.selectById(UserContext.userId());
-            PersonIdent ident = new PersonIdent(user.getNickname(),
-                    user.getEmail() == null ? user.getUsername() + "@codehub.local" : user.getEmail());
+            String email = user == null || user.getEmail() == null || user.getEmail().isBlank()
+                    ? (user == null ? "unknown" : user.getUsername()) + "@codehub.local" : user.getEmail();
+            PersonIdent ident = new PersonIdent(user == null ? "CodeHub" : user.getNickname(), email);
             CommitBuilder cb = new CommitBuilder();
             cb.setTreeId(treeId);
             cb.setAuthor(ident);
@@ -184,14 +204,16 @@ public class RepoService {
     @Transactional
     public void update(Long repoId, String description, Integer visibility, String defaultBranch) {
         Repo repo = permissionService.check(repoId, RepoRole.ADMIN);
+        boolean changeBranch = defaultBranch != null && !defaultBranch.isBlank()
+                && !defaultBranch.equals(repo.getDefaultBranch());
         if (description != null) repo.setDescription(description);
         if (visibility != null && (visibility == 0 || visibility == 1)) repo.setVisibility(visibility);
-        if (defaultBranch != null && !defaultBranch.isBlank() && !defaultBranch.equals(repo.getDefaultBranch())) {
-            // 校验分支存在并同步裸仓库 HEAD，保证 git clone 检出与网页默认分支一致
-            browseService.changeDefaultBranch(repo, defaultBranch);
-            repo.setDefaultBranch(defaultBranch);
-        }
+        if (changeBranch) repo.setDefaultBranch(defaultBranch);
         repoMapper.updateById(repo);
+        // Git HEAD 同步放在库更新之后：同步失败抛异常回滚事务，避免"库里改了、clone 没变"
+        if (changeBranch) {
+            browseService.changeDefaultBranch(repo, defaultBranch);
+        }
     }
 
     @Transactional
@@ -200,12 +222,18 @@ public class RepoService {
         // deleted=id：同名仓库多次删除不会撞 uk_owner_name(owner_id,name,deleted)
         repoMapper.update(null, Wrappers.<Repo>lambdaUpdate()
                 .eq(Repo::getId, repoId).setSql("deleted = id"));
-        // 磁盘目录归档改名：腾出同名重建位，数据仍保留可恢复
-        File dir = new File(props.getRepoRoot(), repo.getDiskPath());
-        File archived = new File(props.getRepoRoot(), repo.getDiskPath() + ".deleted-" + repoId);
-        if (dir.exists() && !dir.renameTo(archived)) {
-            throw new BizException(500, "仓库目录归档失败，请重试");
-        }
+        // 目录归档改名放在事务提交后：回滚时磁盘路径保持不变，不会出现"库里有、磁盘没了"
+        String diskPath = repo.getDiskPath();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                File dir = new File(props.getRepoRoot(), diskPath);
+                File archived = new File(props.getRepoRoot(), diskPath + ".deleted-" + repoId);
+                if (dir.exists() && !dir.renameTo(archived)) {
+                    log.warn("仓库目录归档失败 repoId={}，不影响删除结果，可稍后手动处理", repoId);
+                }
+            }
+        });
     }
 
     // ---------- 成员管理 ----------

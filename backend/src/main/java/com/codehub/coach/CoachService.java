@@ -40,13 +40,23 @@ public class CoachService {
     private static final int MAX_QUESTION_LEN = 1000;
     private static final int HISTORY_KEEP = 16;
     private static final long SESSION_IDLE_MS = 2 * 3600_000L;
+    /** 单用户教练提问限流：12 次/分钟，防刷模型额度 */
+    private static final int CHAT_MAX_PER_WINDOW = 12;
+    private static final long CHAT_WINDOW_MS = 60_000L;
 
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final Map<Long, ArrayDeque<Long>> chatHits = new ConcurrentHashMap<>();
     private final ExecutorService executor = Executors.newFixedThreadPool(3, r -> {
         Thread t = new Thread(r, "coach-chat");
         t.setDaemon(true);
         return t;
     });
+    private final java.util.concurrent.ScheduledExecutorService janitor =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "coach-janitor");
+                t.setDaemon(true);
+                return t;
+            });
 
     private static class Session {
         final List<Message> history = new ArrayList<>();
@@ -67,8 +77,25 @@ public class CoachService {
             5. 不确定就直说不确定，不要编造。
             """;
 
+    @jakarta.annotation.PostConstruct
+    public void startJanitor() {
+        janitor.scheduleWithFixedDelay(() -> {
+            long now = System.currentTimeMillis();
+            sessions.entrySet().removeIf(e -> now - e.getValue().lastAccess > SESSION_IDLE_MS);
+            chatHits.entrySet().removeIf(e -> {
+                synchronized (e.getValue()) {
+                    while (!e.getValue().isEmpty() && now - e.getValue().peekFirst() > CHAT_WINDOW_MS) {
+                        e.getValue().pollFirst();
+                    }
+                    return e.getValue().isEmpty();
+                }
+            });
+        }, 30, 30, java.util.concurrent.TimeUnit.MINUTES);
+    }
+
     @PreDestroy
     public void shutdown() {
+        janitor.shutdownNow();
         executor.shutdownNow();
     }
 
@@ -87,8 +114,18 @@ public class CoachService {
         if (sessionId == null || sessionId.isBlank() || sessionId.length() > 64) {
             throw new BizException(400, "会话ID无效");
         }
-        String key = UserContext.userId() + ":" + sessionId;
         long now = System.currentTimeMillis();
+        // 单用户提问限流
+        Long uid = UserContext.userId();
+        ArrayDeque<Long> rate = chatHits.computeIfAbsent(uid, k -> new ArrayDeque<>());
+        synchronized (rate) {
+            while (!rate.isEmpty() && now - rate.peekFirst() > CHAT_WINDOW_MS) rate.pollFirst();
+            if (rate.size() >= CHAT_MAX_PER_WINDOW) {
+                throw new BizException(429, "提问过于频繁，请稍后再试");
+            }
+            rate.addLast(now);
+        }
+        String key = uid + ":" + sessionId;
         sessions.entrySet().removeIf(e -> now - e.getValue().lastAccess > SESSION_IDLE_MS);
         Session session = sessions.computeIfAbsent(key, k -> new Session());
         final long myGen;

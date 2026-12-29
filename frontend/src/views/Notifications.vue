@@ -34,11 +34,11 @@ const list = ref([])
 const unreadOnly = ref(false)
 const typeLabel = {
   PR_CREATED: '评审请求', PR_COMMENTED: '评论', PR_REVIEWED: '审核', PR_MERGED: '合并',
-  ISSUE_ASSIGNED: '指派', ISSUE_COMMENTED: '评论'
+  PR_AI_REVIEWED: 'AI初审', ISSUE_ASSIGNED: '指派', ISSUE_COMMENTED: '评论'
 }
 
 function tagType(t) {
-  return { PR_CREATED: 'primary', PR_REVIEWED: 'warning', PR_MERGED: 'success', ISSUE_ASSIGNED: 'danger' }[t] || 'info'
+  return { PR_CREATED: 'primary', PR_REVIEWED: 'warning', PR_MERGED: 'success', PR_AI_REVIEWED: 'info', ISSUE_ASSIGNED: 'danger' }[t] || 'info'
 }
 
 async function load() {

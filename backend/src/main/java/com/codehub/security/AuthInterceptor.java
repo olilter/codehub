@@ -16,6 +16,7 @@ import org.springframework.web.servlet.AsyncHandlerInterceptor;
 @RequiredArgsConstructor
 public class AuthInterceptor implements AsyncHandlerInterceptor {
     private final JwtUtil jwtUtil;
+    private final com.codehub.mapper.UserMapper userMapper;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -31,9 +32,15 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
         if (header != null && header.startsWith("Bearer ")) {
             try {
                 Claims claims = jwtUtil.parse(header.substring(7));
-                UserContext.set(new UserContext.LoginUser(
-                        Long.valueOf(claims.getSubject()), claims.get("username", String.class)));
+                Long uid = Long.valueOf(claims.getSubject());
+                // 令牌有效但用户已注销：视为未登录，杜绝下游按无效身份写入
+                if (userMapper.selectById(uid) == null) {
+                    throw new BizException(401, "账号不存在或已注销");
+                }
+                UserContext.set(new UserContext.LoginUser(uid, claims.get("username", String.class)));
                 return true;
+            } catch (BizException e) {
+                if (!anonymous) throw e;
             } catch (Exception e) {
                 if (!anonymous) {
                     throw new BizException(401, "登录已过期，请重新登录");

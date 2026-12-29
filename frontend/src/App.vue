@@ -8,7 +8,7 @@
         </router-link>
         <span class="slogan">轻量级代码托管与代码评审平台</span>
         <div class="spacer"></div>
-        <router-link to="/coach" class="guide-link">
+        <router-link v-if="store.loggedIn" to="/coach" class="guide-link">
           <el-icon :size="15"><GraduationCap /></el-icon>
           <span>Git 教练</span>
         </router-link>

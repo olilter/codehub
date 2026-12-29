@@ -53,12 +53,18 @@ public class McpController {
 
     @GetMapping
     public ResponseEntity<Void> get() {
+        if (UserContext.userId() == null) return unauthorized();
         return ResponseEntity.status(405).header("Allow", "POST, DELETE").build();
     }
 
     @DeleteMapping
     public ResponseEntity<Void> delete() {
+        if (UserContext.userId() == null) return unauthorized();
         return ResponseEntity.ok().build(); // 无状态会话，终止即空操作
+    }
+
+    private ResponseEntity<Void> unauthorized() {
+        return ResponseEntity.status(401).header("WWW-Authenticate", "Bearer").build();
     }
 
     private ResponseEntity<String> json(int status, String body) {

@@ -7,6 +7,7 @@ import com.codehub.mapper.UserMapper;
 import com.codehub.security.JwtUtil;
 import com.codehub.security.UserContext;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,8 @@ public class AuthService {
     private final JwtUtil jwtUtil;
 
     private static final Pattern USERNAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_-]{2,29}$");
+    /** 用户不存在时也执行一次 BCrypt 比对，抹平响应时间避免用户名探测 */
+    private static final String DUMMY_HASH = "$2a$10$7EqJtq98hPqEX7fNZaFWoOaW4/1z3y5GMYwTa6R4TcOJ0jnLpVWt2";
 
     public Map<String, Object> register(String username, String password, String nickname, String email) {
         if (!USERNAME.matcher(username).matches()) {
@@ -29,21 +32,27 @@ public class AuthService {
         if (password == null || password.length() < 8 || password.length() > 64) {
             throw new BizException(400, "密码长度需为8-64位");
         }
-        if (userMapper.selectCount(Wrappers.<User>lambdaQuery().eq(User::getUsername, username)) > 0) {
-            throw new BizException(400, "该用户名不可用，请更换");
-        }
         User user = new User();
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode(password));
         user.setNickname(nickname == null || nickname.isBlank() ? username : nickname.trim());
         user.setEmail(email);
-        userMapper.insert(user);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            // 并发注册同名：唯一键兜底，不依赖先查后插
+            throw new BizException(400, "该用户名不可用，请更换");
+        }
         return loginResult(user);
     }
 
     public Map<String, Object> login(String username, String password) {
         User user = userMapper.selectOne(Wrappers.<User>lambdaQuery().eq(User::getUsername, username));
-        if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
+        if (user == null) {
+            passwordEncoder.matches(password == null ? "" : password, DUMMY_HASH);
+            throw new BizException(400, "用户名或密码错误");
+        }
+        if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new BizException(400, "用户名或密码错误");
         }
         return loginResult(user);
@@ -61,6 +70,16 @@ public class AuthService {
 
     public User getById(Long id) {
         return userMapper.selectById(id);
+    }
+
+    /** 对外用户信息（安全版）：用户已删除时返回占位，避免 PR/Issue 载荷空指针 */
+    public Map<String, Object> userInfoById(Long userId) {
+        User user = userId == null ? null : userMapper.selectById(userId);
+        if (user == null) {
+            return Map.of("id", userId == null ? 0L : userId,
+                    "username", "(已注销用户)", "nickname", "(已注销用户)");
+        }
+        return userInfo(user);
     }
 
     /** Git HTTP Basic 认证使用 */

@@ -5,6 +5,7 @@ import com.codehub.config.CodeHubProperties;
 import com.codehub.dto.BrowseDtos.*;
 import com.codehub.entity.Repo;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevObject;
@@ -29,6 +30,7 @@ import java.util.List;
  * JGit 代码浏览服务：解析Git对象模型（blob/tree/commit/tag），
  * 提供文件树、文件内容、提交历史、分支与标签管理。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GitBrowseService {
@@ -36,10 +38,13 @@ public class GitBrowseService {
 
     public Repository open(Repo repo) {
         try {
-            File dir = new File(props.getRepoRoot(), repo.getDiskPath());
+            File dir = props.resolveRepoDir(repo.getDiskPath());
             return new RepositoryBuilder().setGitDir(dir).setMustExist(true).build();
+        } catch (BizException e) {
+            throw e;
         } catch (IOException e) {
-            throw new BizException(500, "打开Git仓库失败: " + e.getMessage());
+            log.error("打开Git仓库失败 repoId={} path={}", repo.getId(), repo.getDiskPath(), e);
+            throw new BizException(500, "仓库数据不可用，请联系管理员");
         }
     }
 
@@ -51,7 +56,8 @@ public class GitBrowseService {
             }
             return id;
         } catch (IOException e) {
-            throw new BizException(500, "解析引用失败: " + e.getMessage());
+            log.error("解析引用失败 ref={}", ref, e);
+            throw new BizException(400, "引用格式非法或无法解析: " + ref);
         }
     }
 
@@ -90,7 +96,8 @@ public class GitBrowseService {
                 return entries;
             }
         } catch (IOException e) {
-            throw new BizException(500, "读取文件树失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "读取文件树失败，请重试");
         }
     }
 
@@ -122,7 +129,8 @@ public class GitBrowseService {
                 }
             }
         } catch (IOException e) {
-            throw new BizException(500, "读取文件失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "读取文件失败，请重试");
         }
     }
 
@@ -141,13 +149,14 @@ public class GitBrowseService {
                 int taken = 0;
                 for (RevCommit c : rw) {
                     if (skip-- > 0) continue;
-                    if (taken++ >= size + 1) break;
+                    if (taken++ >= size) break;
                     result.add(toCommitInfo(c));
                 }
             }
             return result;
         } catch (IOException e) {
-            throw new BizException(500, "读取提交历史失败: " + e.getMessage());
+            log.error("读取提交历史失败 repoId={} ref={}", repo.getId(), ref, e);
+            throw new BizException(500, "读取提交历史失败，请重试");
         }
     }
 
@@ -191,7 +200,8 @@ public class GitBrowseService {
                 commits.add(toCommitInfo(c));
             }
         } catch (IOException e) {
-            throw new BizException(500, "读取提交图谱失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "读取提交图谱失败，请重试");
         }
         return new CommitGraph(commits, listBranches(repo), listTags(repo), truncated);
     }
@@ -206,7 +216,8 @@ public class GitBrowseService {
             list.sort(Comparator.comparing(BranchInfo::name));
             return list;
         } catch (IOException e) {
-            throw new BizException(500, "读取分支失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "读取分支失败，请重试");
         }
     }
 
@@ -224,7 +235,8 @@ public class GitBrowseService {
                 throw new BizException(500, "创建分支失败: " + r);
             }
         } catch (IOException e) {
-            throw new BizException(500, "创建分支失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "创建分支失败，请重试");
         }
     }
 
@@ -237,11 +249,14 @@ public class GitBrowseService {
             }
             RefUpdate ru = repository.updateRef(Constants.HEAD);
             RefUpdate.Result r = ru.link(Constants.R_HEADS + branch);
-            if (r == RefUpdate.Result.REJECTED || r == RefUpdate.Result.LOCK_FAILURE) {
-                throw new BizException(500, "切换默认分支失败: " + r);
+            // 白名单：仅明确成功状态放行，其余（含 NOT_ATTEMPTED/IO_FAILURE/ERROR）一律失败
+            if (r != RefUpdate.Result.NEW && r != RefUpdate.Result.FORCED
+                    && r != RefUpdate.Result.NO_CHANGE) {
+                throw new BizException(500, "切换默认分支失败");
             }
         } catch (IOException e) {
-            throw new BizException(500, "切换默认分支失败: " + e.getMessage());
+            log.error("切换默认分支失败 repoId={} branch={}", repo.getId(), branch, e);
+            throw new BizException(500, "切换默认分支失败，请重试");
         }
     }
 
@@ -257,7 +272,8 @@ public class GitBrowseService {
                 throw new BizException(404, "分支不存在: " + name);
             }
         } catch (IOException e) {
-            throw new BizException(500, "删除分支失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "删除分支失败，请重试");
         }
     }
 
@@ -278,7 +294,8 @@ public class GitBrowseService {
             list.sort(Comparator.comparing(TagInfo::name));
             return list;
         } catch (IOException e) {
-            throw new BizException(500, "读取标签失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "读取标签失败，请重试");
         }
     }
 
@@ -295,7 +312,8 @@ public class GitBrowseService {
                 throw new BizException(500, "创建标签失败");
             }
         } catch (IOException e) {
-            throw new BizException(500, "创建标签失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "创建标签失败，请重试");
         }
     }
 
@@ -307,7 +325,8 @@ public class GitBrowseService {
                 throw new BizException(404, "标签不存在: " + name);
             }
         } catch (IOException e) {
-            throw new BizException(500, "删除标签失败: " + e.getMessage());
+            log.error("Git 操作异常", e);
+            throw new BizException(500, "删除标签失败，请重试");
         }
     }
 
@@ -333,10 +352,17 @@ public class GitBrowseService {
     public String normalizePath(String path) {
         if (path == null) return "";
         String p = path.replace('\\', '/').trim();
+        if (p.indexOf('\0') >= 0) {
+            throw new BizException(400, "非法路径");
+        }
         while (p.startsWith("/")) p = p.substring(1);
         while (p.endsWith("/")) p = p.substring(0, p.length() - 1);
-        if (p.contains("..")) {
-            throw new BizException(400, "非法路径");
+        if (p.isEmpty()) return "";
+        // 按段校验：拒绝空段/./..，但允许 foo..bar 这类合法文件名
+        for (String seg : p.split("/", -1)) {
+            if (seg.isEmpty() || seg.equals(".") || seg.equals("..")) {
+                throw new BizException(400, "非法路径");
+            }
         }
         return p;
     }
