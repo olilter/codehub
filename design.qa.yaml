@@ -1,0 +1,120 @@
+project:
+  name: codehub
+  baseUrl: http://localhost:5173
+  outputDir: .design-qa
+
+design:
+  designMd: DESIGN.md
+
+screens:
+  - name: login-desktop
+    mode: conformance
+    app:
+      url: /login
+      viewport:
+        width: 1440
+        height: 900
+      deviceScaleFactor: 1
+      fullPage: true
+      waitUntil: networkidle
+      waitForSelector: .auth-card
+  - name: login-mobile
+    mode: conformance
+    app:
+      url: /login
+      viewport:
+        width: 390
+        height: 844
+      deviceScaleFactor: 1
+      fullPage: true
+      waitUntil: networkidle
+      waitForSelector: .auth-card
+  - name: guide-desktop
+    mode: conformance
+    app:
+      url: /guide
+      viewport:
+        width: 1440
+        height: 900
+      deviceScaleFactor: 1
+      fullPage: true
+      waitUntil: networkidle
+      waitForSelector: .guide-hero
+  - name: repo-code-desktop
+    mode: conformance
+    app:
+      url: /repo/1/code
+      viewport:
+        width: 1440
+        height: 900
+      deviceScaleFactor: 1
+      fullPage: true
+      waitUntil: networkidle
+      waitForSelector: .repo-head
+  - name: repo-pr-desktop
+    mode: conformance
+    app:
+      url: /repo/1/pr/1
+      viewport:
+        width: 1440
+        height: 900
+      deviceScaleFactor: 1
+      fullPage: true
+      waitUntil: networkidle
+      waitForSelector: .card
+  - name: repo-pr-mobile
+    mode: conformance
+    app:
+      url: /repo/1/pr/1
+      viewport:
+        width: 390
+        height: 844
+      deviceScaleFactor: 1
+      fullPage: true
+      waitUntil: networkidle
+      waitForSelector: .card
+
+uiAlignment:
+  runVisualComparison: false
+  runComponentAudit: true
+  runDebtAudit: true
+  runA11yAudit: true
+  measurementTolerancePx: 1
+  anchors: []
+
+code:
+  include:
+    - frontend/src/**/*.{vue,js,css}
+  exclude:
+    - frontend/node_modules/**
+    - frontend/dist/**
+    - .design-qa/**
+
+components:
+  libraryImportPatterns:
+    - 'element-plus'
+  rawElementPolicy:
+    button: prefer-design-system
+    input: prefer-design-system
+    select: prefer-design-system
+    textarea: prefer-design-system
+    dialog: prefer-design-system
+  allowedRawElementFiles:
+    - 'frontend/src/components/**'
+    # 隐藏的原生文件选择器：Element Plus 无对应组件，属平台能力边界
+    - 'frontend/src/views/repo/CodeView.vue'
+
+a11y:
+  disabledRules: []
+  includeSelectors: []
+  excludeSelectors:
+    - '[data-a11y-ignore]'
+
+debt:
+  maxHardCodedColors: 0
+  maxArbitraryTailwindValues: 0
+  maxInlineStyles: 0
+  allowedColorValues:
+    - '#000'
+    - '#fff'
+    - transparent

@@ -21,7 +21,7 @@
     <!-- 交互式动画 -->
     <section id="demo" class="card demo-card">
       <div class="sec-head">
-        <h3>一次完整的协作，长什么样</h3>
+        <h2>一次完整的协作，长什么样</h2>
         <span class="muted">点「下一步」，看两个开发者如何用分支 + PR 协作</span>
       </div>
 
@@ -115,7 +115,7 @@
     <!-- 冲突可视化 -->
     <section id="conflict" class="card">
       <div class="sec-head">
-        <h3>唯一需要人出场的时刻：冲突</h3>
+        <h2>唯一需要人出场的时刻：冲突</h2>
         <span class="muted">两个人改了同一行，Git 不敢替你做主</span>
       </div>
       <div class="conflict-diagram">
@@ -153,7 +153,7 @@
     <!-- 操作指引 -->
     <section id="workflow" class="card">
       <div class="sec-head">
-        <h3>跟着做一遍：从建仓到合并</h3>
+        <h2>跟着做一遍：从建仓到合并</h2>
         <span class="muted">命令可直接复制，把仓库地址换成你自己的</span>
       </div>
       <div class="flow">
@@ -180,7 +180,7 @@
     <!-- PR 状态机 -->
     <section id="pr" class="card">
       <div class="sec-head">
-        <h3>一个 PR 的一生</h3>
+        <h2>一个 PR 的一生</h2>
         <span class="muted">点击状态节点，看它的含义和触发条件</span>
       </div>
       <svg class="pr-svg" viewBox="0 0 660 310" aria-label="PR 状态机">
@@ -228,7 +228,7 @@
     <!-- 术语速查 -->
     <section id="terms" class="card">
       <div class="sec-head">
-        <h3>术语速查：一句大白话</h3>
+        <h2>术语速查：一句大白话</h2>
         <span class="muted">忘了哪个词，回来扫一眼</span>
       </div>
       <div class="term-grid">
@@ -242,7 +242,7 @@
     <!-- 角色 -->
     <section id="roles" class="card">
       <div class="sec-head">
-        <h3>我在仓库里能干什么？</h3>
+        <h2>我在仓库里能干什么？</h2>
         <span class="muted">四种角色，权限从小到大</span>
       </div>
       <div class="role-grid">
@@ -482,7 +482,7 @@ section { scroll-margin-top: 70px; }
 .chip:hover { border-color: var(--primary); color: var(--primary-bright); transform: translateY(-1px); }
 
 .sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.sec-head h3 { margin: 0; font-size: 18px; }
+.sec-head h2 { margin: 0; font-size: 18px; }
 
 /* 提交图动画 */
 .demo-card { padding-bottom: 12px; }

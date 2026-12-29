@@ -1,22 +1,27 @@
 <template>
-  <div class="card" style="text-align:center;padding:32px" v-if="!canAdmin">
-    <h3 style="margin-top:0">无权限</h3>
+  <div class="card state-card" v-if="!canAdmin">
+    <h3>无权限</h3>
     <p class="muted">仅仓库管理员及以上可查看操作日志。</p>
   </div>
   <div class="card" v-else>
-    <h3 style="margin-top:0">操作日志</h3>
+    <h2 class="section-title logs-title">操作日志</h2>
     <el-table :data="logs" v-loading="loading" empty-text="暂无日志">
-      <el-table-column label="操作" width="160">
+      <el-table-column label="操作" :width="isMobile ? 104 : 160">
         <template #default="{ row }"><el-tag size="small" effect="plain" :title="row.action">{{ actionLabel[row.action] || row.action }}</el-tag></template>
       </el-table-column>
-      <el-table-column label="用户" width="120">
+      <el-table-column v-if="!isMobile" label="用户" width="120">
         <template #default="{ row }">{{ row.username || '-' }}</template>
       </el-table-column>
-      <el-table-column label="详情" min-width="300">
-        <template #default="{ row }"><span class="muted mono" style="font-size:12px">{{ row.detail }}</span></template>
+      <el-table-column label="详情" :min-width="isMobile ? 150 : 300">
+        <template #default="{ row }">
+          <span class="muted mono log-detail">{{ row.detail }}</span>
+          <div v-if="isMobile" class="muted log-sub">
+            {{ row.username || '-' }} · <span :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span>
+          </div>
+        </template>
       </el-table-column>
-      <el-table-column label="IP" prop="ip" width="130" />
-      <el-table-column label="时间" width="170">
+      <el-table-column v-if="!isMobile" label="IP" prop="ip" width="130" />
+      <el-table-column v-if="!isMobile" label="时间" width="170">
         <template #default="{ row }"><span class="muted" :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span></template>
       </el-table-column>
     </el-table>
@@ -26,10 +31,12 @@
 <script setup>
 import { inject, onMounted, ref } from 'vue'
 import api from '../../api'
+import { useIsMobile } from '../../utils/viewport'
 import { fmtTime, timeAgo } from '../../utils/format'
 
 const repoId = inject('repoId')
 const canAdmin = inject('canAdmin')
+const isMobile = useIsMobile()
 const logs = ref([])
 const loading = ref(false)
 
@@ -51,3 +58,9 @@ onMounted(async () => {
   try { logs.value = await api.get(`/repos/${repoId.value}/logs`) } finally { loading.value = false }
 })
 </script>
+
+<style scoped>
+.logs-title { margin-bottom: 14px; }
+.log-detail { font-size: 12px; overflow-wrap: anywhere; }
+.log-sub { font-size: 12px; margin-top: 2px; }
+</style>

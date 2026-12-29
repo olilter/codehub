@@ -1,22 +1,23 @@
 <template>
   <div class="card">
-    <div class="flex" style="margin-bottom:12px">
-      <h3 style="margin:0">仓库成员</h3>
+    <div class="flex list-toolbar">
+      <h2 class="section-title">仓库成员</h2>
       <div class="spacer"></div>
       <el-button v-if="canAdmin" type="primary" size="small" @click="dialog = true">添加成员</el-button>
     </div>
     <el-table :data="members" v-loading="loading" empty-text="暂无成员">
-      <el-table-column label="用户" min-width="200">
+      <el-table-column label="用户" :min-width="isMobile ? 112 : 200">
         <template #default="{ row }">
-          <span class="flex">
+          <span class="member-cell">
             <Avatar :name="row.nickname" :size="24" />
             <b>{{ row.nickname }}</b> <span class="muted">@{{ row.username }}</span>
+            <span v-if="isMobile" class="muted member-joined" :title="fmtTime(row.joinedAt)">{{ timeAgo(row.joinedAt) }}加入</span>
           </span>
         </template>
       </el-table-column>
-      <el-table-column label="角色" width="160">
+      <el-table-column label="角色" :width="isMobile ? 106 : 160">
         <template #default="{ row }">
-          <el-select v-if="canAdmin && row.role !== 'OWNER'" :model-value="row.role" size="small" @change="r => changeRole(row, r)">
+          <el-select v-if="canAdmin && row.role !== 'OWNER'" :model-value="row.role" size="small" :aria-label="`修改 ${row.nickname} 的角色`" @change="r => changeRole(row, r)">
             <el-option label="管理员" value="ADMIN" />
             <el-option label="开发者" value="DEVELOPER" />
             <el-option label="访客" value="GUEST" />
@@ -24,10 +25,10 @@
           <el-tag v-else size="small" type="warning">{{ roleLabel[row.role] }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="加入时间" width="170">
+      <el-table-column v-if="!isMobile" label="加入时间" width="170">
         <template #default="{ row }"><span class="muted" :title="fmtTime(row.joinedAt)">{{ timeAgo(row.joinedAt) }}</span></template>
       </el-table-column>
-      <el-table-column label="操作" width="100">
+      <el-table-column label="操作" :width="isMobile ? 90 : 100">
         <template #default="{ row }">
           <el-button v-if="canAdmin && row.role !== 'OWNER'" size="small" text type="danger" @click="remove(row)">移除</el-button>
         </template>
@@ -38,7 +39,7 @@
       <el-form label-width="70px">
         <el-form-item label="用户名"><el-input v-model="form.username" placeholder="平台已注册用户名" /></el-form-item>
         <el-form-item label="角色">
-          <el-select v-model="form.role" style="width:100%">
+          <el-select v-model="form.role" style="width:100%" aria-label="成员角色">
             <el-option label="管理员（管理成员与设置）" value="ADMIN" />
             <el-option label="开发者（推送/PR/Issue）" value="DEVELOPER" />
             <el-option label="访客（只读）" value="GUEST" />
@@ -57,11 +58,13 @@
 import { inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../../api'
+import { useIsMobile } from '../../utils/viewport'
 import { fmtTime, timeAgo } from '../../utils/format'
 import Avatar from '../../components/Avatar.vue'
 
 const repoId = inject('repoId')
 const canAdmin = inject('canAdmin')
+const isMobile = useIsMobile()
 const members = ref([])
 const loading = ref(false)
 const dialog = ref(false)
@@ -99,3 +102,9 @@ async function remove(row) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.list-toolbar { margin-bottom: 12px; flex-wrap: wrap; row-gap: 8px; }
+.member-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.member-joined { width: 100%; font-size: 12px; }
+</style>

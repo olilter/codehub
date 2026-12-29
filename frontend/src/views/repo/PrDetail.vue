@@ -1,32 +1,32 @@
 <template>
   <div v-loading="!pr && !loadError">
-    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
-      <h3 style="margin-top:0">无法加载 PR</h3>
+    <div v-if="loadError" class="card state-card">
+      <h3>无法加载 PR</h3>
       <p class="muted">{{ loadError }}</p>
       <el-button type="primary" @click="reload">重试</el-button>
     </div>
     <template v-if="pr">
       <div class="card">
-        <div class="flex">
+        <div class="flex pr-head-row">
           <el-tag :type="statusTag(pr.status)">{{ statusLabel[pr.status] }}</el-tag>
-          <h3 style="margin:0">#{{ pr.number }} {{ pr.title }}</h3>
+          <h2 class="pr-title">#{{ pr.number }} {{ pr.title }}</h2>
           <div class="spacer"></div>
           <el-button size="small" @click="$router.push(`/repo/${repoId}/prs`)">返回列表</el-button>
         </div>
-        <div class="muted" style="margin-top:8px">
-          <Avatar :name="pr.author?.nickname" :size="20" style="vertical-align:-5px;margin-right:4px" />
+        <div class="muted pr-meta">
+          <Avatar :name="pr.author?.nickname" :size="20" class="inline-avatar" />
           <b>{{ pr.author?.nickname }}</b> 发起于 <span :title="fmtTime(pr.createdAt)">{{ timeAgo(pr.createdAt) }}</span> ·
           <span class="mono">{{ pr.sourceBranch }} → {{ pr.targetBranch }}</span>
         </div>
-        <p v-if="pr.description" style="white-space:pre-wrap">{{ pr.description }}</p>
+        <p v-if="pr.description" class="pre-wrap">{{ pr.description }}</p>
 
-        <el-alert v-if="preview && active" :type="preview.clean ? 'success' : 'error'" :closable="false" style="margin-top:8px">
+        <el-alert v-if="preview && active" class="mt-8" :type="preview.clean ? 'success' : 'error'" :closable="false">
           <template v-if="preview.alreadyUpToDate">目标分支已包含源分支全部提交</template>
           <template v-else-if="preview.clean">可以干净合并（无冲突）</template>
           <template v-else>存在合并冲突：{{ preview.conflicts.join(', ') }}，请先在本地解决冲突后推送</template>
         </el-alert>
 
-        <div class="flex" style="margin-top:12px" v-if="active">
+        <div class="flex pr-actions" v-if="active">
           <template v-if="canDevelop">
             <el-button v-if="!isAuthor" type="success" @click="reviewDialog('APPROVED')">审核通过</el-button>
             <el-button v-if="!isAuthor" type="danger" @click="reviewDialog('REJECTED')">拒绝</el-button>
@@ -36,10 +36,10 @@
           </template>
           <span v-if="!canMerge && canDevelop" class="muted">需最新审核结论为"通过"后才能合并</span>
         </div>
-        <div class="flex" style="margin-top:12px" v-else-if="(isAuthor || canAdmin) && (pr.status === 'CLOSED' || pr.status === 'REJECTED')">
+        <div class="flex pr-actions" v-else-if="(isAuthor || canAdmin) && (pr.status === 'CLOSED' || pr.status === 'REJECTED')">
           <el-button @click="doReopen">重新打开</el-button>
         </div>
-        <div v-if="pr.mergeSha" class="muted" style="margin-top:8px">
+        <div v-if="pr.mergeSha" class="muted mt-8">
           合并提交:
           <router-link :to="`/repo/${repoId}/commit/${pr.mergeSha}`" class="mono">{{ pr.mergeSha.slice(0, 10) }}</router-link>
           <el-button size="small" text :icon="Copy" title="复制完整 SHA" @click="copySha" />
@@ -77,30 +77,30 @@
                 <div class="spacer"></div>
                 <el-button v-if="canDelete(c)" size="small" text type="danger" @click="delComment(c)">删除</el-button>
               </div>
-              <div style="white-space:pre-wrap;margin-top:4px">{{ c.content }}</div>
+              <div class="pre-wrap mt-4">{{ c.content }}</div>
             </div>
             <el-empty v-if="!generalComments.length" description="暂无评论" :image-size="60" />
             <template v-if="canDevelop && active">
               <el-divider />
               <el-input v-model="newComment" type="textarea" :rows="3" placeholder="发表总体评论…" />
-              <el-button type="primary" style="margin-top:8px" @click="postComment">评论</el-button>
+              <el-button type="primary" class="mt-8" @click="postComment">评论</el-button>
             </template>
           </div>
 
           <div class="card">
-            <h4 style="margin-top:0">审核记录</h4>
-            <div v-for="r in pr.reviews" :key="r.id" class="comment">
+            <h3 class="card-title">审核记录</h3>
+            <div v-for="r in pr.reviews" :key="r.id" class="comment review-row">
               <el-tag :type="r.verdict === 'APPROVED' ? 'success' : 'danger'" size="small">{{ r.verdict === 'APPROVED' ? '通过' : '拒绝' }}</el-tag>
-              <Avatar :name="r.reviewer?.nickname" :size="22" style="margin-left:8px;vertical-align:-6px" />
-              <b style="margin-left:6px">{{ r.reviewer?.nickname }}</b>
-              <span class="muted" style="margin-left:8px" :title="fmtTime(r.createdAt)">{{ timeAgo(r.createdAt) }}</span>
-              <div v-if="r.comment" style="margin-top:4px">{{ r.comment }}</div>
+              <Avatar :name="r.reviewer?.nickname" :size="22" class="inline-avatar" />
+              <b>{{ r.reviewer?.nickname }}</b>
+              <span class="muted" :title="fmtTime(r.createdAt)">{{ timeAgo(r.createdAt) }}</span>
+              <div v-if="r.comment" class="pre-wrap mt-4 review-comment">{{ r.comment }}</div>
             </div>
             <el-empty v-if="!pr.reviews?.length" description="暂无审核" :image-size="60" />
           </div>
 
           <div class="card">
-            <h4 style="margin-top:0">动态留痕</h4>
+            <h3 class="card-title">动态留痕</h3>
             <el-timeline>
               <el-timeline-item v-for="e in pr.events" :key="e.id" :timestamp="fmtTime(e.createdAt)" placement="top">
                 <b>{{ e.user?.nickname }}</b> {{ eventLabel[e.type] || e.type }}
@@ -315,7 +315,20 @@ onBeforeUnmount(() => { if (aiAbort) aiAbort.abort() })
 </script>
 
 <style scoped>
+.pr-head-row { flex-wrap: wrap; row-gap: 6px; }
+.pr-title { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.pr-meta { margin-top: 8px; }
+.inline-avatar { vertical-align: -5px; margin-right: 4px; }
+.pr-actions { margin-top: 12px; flex-wrap: wrap; row-gap: 8px; }
+.mt-4 { margin-top: 4px; }
+.mt-8 { margin-top: 8px; }
+.pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.card > .card-title { margin-bottom: 10px; }
 .comment { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.comment .flex { flex-wrap: wrap; row-gap: 4px; }
+.review-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.review-row .inline-avatar { margin-right: 0; }
+.review-comment { width: 100%; }
 .ai-steps { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .ai-step { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
 .ai-step .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }

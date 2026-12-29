@@ -1,6 +1,6 @@
 <template>
   <div class="card">
-    <div class="flex" style="margin-bottom:12px">
+    <div class="flex list-toolbar">
       <el-radio-group v-model="status" @change="load">
         <el-radio-button value="ALL">全部</el-radio-button>
         <el-radio-button value="OPEN">打开</el-radio-button>
@@ -15,18 +15,21 @@
       </router-link>
     </div>
     <el-table :data="prs" v-loading="loading" empty-text="暂无合并请求" class="row-link" @row-click="openRow">
-      <el-table-column label="标题" min-width="300">
+      <el-table-column label="标题" min-width="220">
         <template #default="{ row }">
-          <el-tag :type="statusTag(row.status)" size="small" style="margin-right:8px">{{ statusLabel[row.status] }}</el-tag>
-          <router-link :to="`/repo/${repoId}/pr/${row.id}`" style="font-weight:600">#{{ row.number }} {{ row.title }}</router-link>
-          <div class="muted mono" style="margin-top:2px">{{ row.sourceBranch }} → {{ row.targetBranch }}</div>
+          <el-tag :type="statusTag(row.status)" size="small" class="pr-tag">{{ statusLabel[row.status] }}</el-tag>
+          <router-link :to="`/repo/${repoId}/pr/${row.id}`" class="pr-link">#{{ row.number }} {{ row.title }}</router-link>
+          <div class="muted mono pr-sub">{{ row.sourceBranch }} → {{ row.targetBranch }}</div>
+          <div v-if="isMobile" class="muted pr-sub">
+            {{ row.author?.nickname }} · {{ row.commentCount }} 评论 · <span :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column label="发起人" width="110">
+      <el-table-column v-if="!isMobile" label="发起人" width="110">
         <template #default="{ row }">{{ row.author?.nickname }}</template>
       </el-table-column>
-      <el-table-column label="评论" prop="commentCount" width="70" />
-      <el-table-column label="创建时间" width="160">
+      <el-table-column v-if="!isMobile" label="评论" prop="commentCount" width="70" />
+      <el-table-column v-if="!isMobile" label="创建时间" width="160">
         <template #default="{ row }"><span class="muted" :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span></template>
       </el-table-column>
     </el-table>
@@ -37,11 +40,13 @@
 import { inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../../api'
+import { useIsMobile } from '../../utils/viewport'
 import { fmtTime, timeAgo } from '../../utils/format'
 
 const router = useRouter()
 const repoId = inject('repoId')
 const canDevelop = inject('canDevelop')
+const isMobile = useIsMobile()
 const prs = ref([])
 const status = ref('ALL')
 const loading = ref(false)
@@ -59,3 +64,10 @@ async function load() {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.list-toolbar { margin-bottom: 12px; flex-wrap: wrap; row-gap: 8px; }
+.pr-tag { margin-right: 8px; }
+.pr-link { font-weight: 600; }
+.pr-sub { margin-top: 2px; }
+</style>

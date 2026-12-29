@@ -23,7 +23,7 @@
     <aside class="gw-panel card">
       <!-- 未选中：说明 + 活跃 PR -->
       <template v-if="!selected.length">
-        <h3 class="gw-title">星图工作台</h3>
+        <h2 class="gw-title">星图工作台</h2>
         <p class="muted gw-desc">星图是评审流程的可视化入口：单击恒星查看提交详情与变更文件，在节点上建分支/标签，选中两颗恒星对比差异或发起 PR。</p>
         <div class="gw-sec">
           <div class="gw-sec-head">进行中的合并请求</div>

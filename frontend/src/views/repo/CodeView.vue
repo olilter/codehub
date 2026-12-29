@@ -5,8 +5,8 @@
          @dragenter.prevent="onDragOver"
          @dragleave="onDragLeave"
          @drop.prevent="onDrop">
-      <div class="flex" style="margin-bottom:12px;flex-wrap:wrap">
-        <el-select v-model="curRef" style="width:220px" filterable @change="onRefChange">
+      <div class="flex code-toolbar">
+        <el-select v-model="curRef" class="ref-select" filterable aria-label="选择分支或标签" @change="onRefChange">
           <el-option-group label="分支">
             <el-option v-for="b in branches" :key="'b'+b.name" :label="b.name" :value="b.name" />
           </el-option-group>
@@ -29,8 +29,7 @@
                     content="标签与历史版本是只读快照，请切换到分支后再提交">
           <span><el-button size="small" :icon="Upload" disabled>上传文件</el-button></span>
         </el-tooltip>
-        <router-link to="/guide#workflow" class="muted" style="font-size:12.5px">怎么把代码弄到自己电脑？</router-link>
-        <span class="muted mono">{{ curRef }}</span>
+        <router-link to="/guide#workflow" class="muted guide-tip">怎么把代码弄到自己电脑？</router-link>
       </div>
 
       <div v-if="dragging" class="drop-hint">松手即上传到 {{ path || '根目录' }}</div>
@@ -39,27 +38,27 @@
         <span>已提交 <b class="mono">{{ lastCommit }}</b> · 若已 clone 到本地，执行 <code class="mono">git pull</code> 获取这次改动</span>
         <div class="spacer"></div>
         <el-button size="small" text :icon="Copy" @click="copyPull">复制命令</el-button>
-        <el-button size="small" text :icon="X" @click="lastCommit = ''" />
+        <el-button size="small" text :icon="X" aria-label="关闭提示" title="关闭提示" @click="lastCommit = ''" />
       </div>
 
-      <input ref="fileInput" type="file" multiple style="display:none" @change="onFilesPicked" />
+      <input ref="fileInput" type="file" multiple class="hidden-file-input" aria-hidden="true" tabindex="-1" @change="onFilesPicked" />
 
       <el-table v-if="!file" :data="entries" v-loading="loading" empty-text="空仓库或空目录" @row-click="onRow">
-        <el-table-column label="名称" min-width="300">
+        <el-table-column label="名称" min-width="200">
           <template #default="{ row }">
-            <span style="cursor:pointer">
-              <el-icon style="vertical-align:-2px"><Folder v-if="row.type==='dir'" /><File v-else /></el-icon>
+            <span class="entry-name">
+              <el-icon><Folder v-if="row.type==='dir'" /><File v-else /></el-icon>
               {{ row.name }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="大小" width="120">
+        <el-table-column label="大小" width="90">
           <template #default="{ row }"><span class="muted">{{ row.type === 'dir' ? '-' : fmtSize(row.size) }}</span></template>
         </el-table-column>
       </el-table>
 
       <div v-else>
-        <div class="flex" style="margin-bottom:8px;flex-wrap:wrap">
+        <div class="flex file-bar">
           <b class="mono">{{ file.path }}</b>
           <span class="muted">{{ fmtSize(file.size) }}</span>
           <div class="spacer"></div>
@@ -325,6 +324,13 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.code-toolbar { margin-bottom: 12px; flex-wrap: wrap; }
+.ref-select { width: 220px; }
+.guide-tip { font-size: 12.5px; }
+.hidden-file-input { display: none; }
+.entry-name { cursor: pointer; }
+.entry-name .el-icon { vertical-align: -2px; }
+.file-bar { margin-bottom: 8px; flex-wrap: wrap; }
 .drop-hint {
   border: 1px dashed var(--primary-bright); border-radius: 8px;
   padding: 14px; margin-bottom: 12px; text-align: center;
@@ -341,4 +347,8 @@ onMounted(async () => {
 .up-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .up-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mono-input :deep(textarea) { font-family: var(--font-mono); font-size: 13px; }
+@media (max-width: 520px) {
+  .ref-select { width: 100%; }
+  .code-toolbar .spacer { display: none; }
+}
 </style>

@@ -1,7 +1,7 @@
 <template>
-  <div class="page" style="max-width:640px">
+  <div class="page narrow-page">
     <div class="card">
-      <h3 style="margin-top:0">新建仓库</h3>
+      <h1 class="page-title">新建仓库</h1>
       <el-form :model="form" label-width="100px">
         <el-form-item label="仓库名称" required>
           <el-input v-model="form.name" placeholder="如 my-project（字母/数字/._-）" />
@@ -47,3 +47,7 @@ async function create() {
   } finally { loading.value = false }
 }
 </script>
+
+<style scoped>
+.narrow-page { max-width: 640px; }
+</style>

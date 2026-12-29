@@ -1,8 +1,8 @@
 <template>
-  <div class="page" style="max-width:800px">
+  <div class="page notif-page">
     <div class="card">
       <div class="flex">
-        <h3 style="margin:0">站内通知</h3>
+        <h1 class="notif-title">站内通知</h1>
         <div class="spacer"></div>
         <el-checkbox v-model="unreadOnly" @change="load">只看未读</el-checkbox>
         <el-button size="small" @click="readAll">全部已读</el-button>
@@ -64,8 +64,11 @@ onMounted(load)
 </script>
 
 <style scoped>
+.notif-page { max-width: 800px; }
+.notif-title { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: .2px; }
 /* 常驻透明左边框，避免已读/未读切换时内容横向跳动 */
 .notif { padding: 12px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; cursor: pointer; }
 .notif:hover { background: var(--card-hover); }
 .notif.unread { border-left-color: var(--primary); }
+.notif .muted { overflow-wrap: anywhere; }
 </style>

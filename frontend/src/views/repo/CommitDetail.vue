@@ -3,7 +3,7 @@
     <template v-if="commit">
       <div class="card">
         <div class="flex">
-          <h3 style="margin:0">{{ commit.shortMessage }}</h3>
+          <h2 class="commit-title">{{ commit.shortMessage }}</h2>
           <div class="spacer"></div>
           <el-button size="small" @click="$router.back()">返回</el-button>
         </div>
@@ -40,3 +40,7 @@ async function load() {
 watch(() => route.params.sha, load)
 onMounted(load)
 </script>
+
+<style scoped>
+.commit-title { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+</style>

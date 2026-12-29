@@ -1,26 +1,26 @@
 <template>
   <div v-loading="!issue && !loadError">
-    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
-      <h3 style="margin-top:0">无法加载任务</h3>
+    <div v-if="loadError" class="card state-card">
+      <h3>无法加载任务</h3>
       <p class="muted">{{ loadError }}</p>
       <el-button type="primary" @click="load">重试</el-button>
     </div>
     <template v-if="issue">
       <div class="card">
-        <div class="flex">
+        <div class="flex issue-head-row">
           <el-tag :type="issue.status === 'OPEN' ? 'success' : 'info'">{{ issue.status === 'OPEN' ? '打开' : '已关闭' }}</el-tag>
-          <h3 style="margin:0">#{{ issue.number }} {{ issue.title }}</h3>
+          <h2 class="issue-title">#{{ issue.number }} {{ issue.title }}</h2>
           <div class="spacer"></div>
           <el-button size="small" @click="$router.push(`/repo/${repoId}/issues`)">返回列表</el-button>
         </div>
-        <div class="muted" style="margin-top:8px">
-          <Avatar :name="issue.author?.nickname" :size="20" style="vertical-align:-5px;margin-right:4px" />
+        <div class="muted issue-meta">
+          <Avatar :name="issue.author?.nickname" :size="20" class="inline-avatar" />
           <b>{{ issue.author?.nickname }}</b> 创建于 <span :title="fmtTime(issue.createdAt)">{{ timeAgo(issue.createdAt) }}</span>
           <template v-if="issue.assignee"> · 指派给 <b>{{ issue.assignee.nickname }}</b></template>
         </div>
-        <p v-if="issue.content" style="white-space:pre-wrap">{{ issue.content }}</p>
-        <div class="flex" v-if="canDevelop">
-          <el-select v-model="assigneeId" placeholder="指派给…" style="width:180px" clearable size="small">
+        <p v-if="issue.content" class="pre-wrap">{{ issue.content }}</p>
+        <div class="flex issue-actions" v-if="canDevelop">
+          <el-select v-model="assigneeId" placeholder="指派给…" class="assignee-select" aria-label="指派给" clearable size="small">
             <el-option v-for="m in members" :key="m.id" :label="m.nickname" :value="m.id" />
           </el-select>
           <el-button size="small" @click="assign">更新指派</el-button>
@@ -31,7 +31,7 @@
       </div>
 
       <div class="card">
-        <h4 style="margin-top:0">评论 ({{ issue.comments?.length || 0 }})</h4>
+        <h3 class="card-title">评论 ({{ issue.comments?.length || 0 }})</h3>
         <div v-for="c in issue.comments" :key="c.id" class="comment">
           <div class="flex">
             <Avatar :name="c.user?.nickname" :size="22" />
@@ -40,13 +40,13 @@
             <div class="spacer"></div>
             <el-button v-if="c.canDelete" size="small" text type="danger" @click="removeComment(c.id)">删除</el-button>
           </div>
-          <div style="white-space:pre-wrap;margin-top:4px">{{ c.content }}</div>
+          <div class="pre-wrap mt-4">{{ c.content }}</div>
         </div>
         <el-empty v-if="!issue.comments?.length" description="暂无评论" :image-size="60" />
         <template v-if="canDevelop">
           <el-divider />
           <el-input v-model="newComment" type="textarea" :rows="3" placeholder="发表评论…" />
-          <el-button type="primary" style="margin-top:8px" @click="postComment">评论</el-button>
+          <el-button type="primary" class="mt-8" @click="postComment">评论</el-button>
         </template>
       </div>
     </template>
@@ -114,5 +114,20 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.issue-head-row { flex-wrap: wrap; row-gap: 6px; }
+.issue-title { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.issue-meta { margin-top: 8px; }
+.inline-avatar { vertical-align: -5px; margin-right: 4px; }
+.issue-actions { flex-wrap: wrap; row-gap: 8px; }
+.assignee-select { width: 180px; }
+.mt-4 { margin-top: 4px; }
+.mt-8 { margin-top: 8px; }
+.pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.card > .card-title { margin-bottom: 10px; }
 .comment { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.comment .flex { flex-wrap: wrap; row-gap: 4px; }
+@media (max-width: 520px) {
+  .assignee-select { width: 100%; }
+  .issue-actions .spacer { display: none; }
+}
 </style>

@@ -2,7 +2,7 @@
   <div class="page coach">
     <div class="coach-head">
       <div>
-        <h2><el-icon :size="20"><GraduationCap /></el-icon> Git 教练</h2>
+        <h1><el-icon :size="20"><GraduationCap /></el-icon> Git 教练</h1>
         <p class="muted head-sub">基于平台知识库的检索增强问答 · 回答由 AI 生成，仅供参考</p>
       </div>
       <el-button size="small" :disabled="streaming" @click="newSession">
@@ -13,10 +13,10 @@
     <div class="chat-box card" ref="listEl">
       <div v-if="!messages.length" class="empty">
         <div class="empty-icon"><el-icon :size="28"><GraduationCap /></el-icon></div>
-        <h3>Git 卡住了？问教练。</h3>
+        <h2>Git 卡住了？问教练。</h2>
         <p class="muted">概念、命令、冲突、PR 流程……用大白话讲给你听。每条回答会标注参考的知识块，点开可核对原文。</p>
         <div class="suggests">
-          <button v-for="s in suggests" :key="s" class="suggest" @click="send(s)">{{ s }}</button>
+          <el-button v-for="s in suggests" :key="s" class="suggest" round size="small" @click="send(s)">{{ s }}</el-button>
         </div>
       </div>
 
@@ -42,8 +42,8 @@
           <template v-if="m.role === 'assistant' && m.refs && m.refs.length">
             <div class="refs">
               <span class="refs-label">参考</span>
-              <button v-for="r in m.refs" :key="r.id" class="ref-chip" :class="{ open: m.openRef === r.id }"
-                      @click="m.openRef = m.openRef === r.id ? null : r.id">{{ r.title }}</button>
+              <el-button v-for="r in m.refs" :key="r.id" class="ref-chip" :class="{ open: m.openRef === r.id }"
+                      round size="small" @click="m.openRef = m.openRef === r.id ? null : r.id">{{ r.title }}</el-button>
             </div>
             <div v-if="m.openRef" class="ref-content">{{ refContent(m) }}</div>
           </template>
@@ -53,9 +53,10 @@
 
     <div class="input-bar card">
       <el-input v-model="input" type="textarea" :autosize="{ minRows: 1, maxRows: 5 }" resize="none"
+                aria-label="向 Git 教练提问"
                 placeholder="问问 Git 或平台使用的问题…（Enter 发送，Shift+Enter 换行）"
                 :disabled="streaming" @keydown.enter.exact.prevent="send()" />
-      <el-button v-if="!streaming" type="primary" :disabled="!input.trim()" @click="send()">
+      <el-button v-if="!streaming" type="primary" :disabled="!input.trim()" aria-label="发送" title="发送" @click="send()">
         <el-icon :size="16"><ArrowUp /></el-icon>
       </el-button>
       <el-button v-else @click="stop">停止</el-button>
@@ -178,8 +179,8 @@ function scrollBottom(force) {
 <style scoped>
 .coach { max-width: 820px; display: flex; flex-direction: column; height: calc(100vh - 58px); padding-bottom: 16px; }
 .coach-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 2px 12px; }
-.coach-head h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
-.coach-head h2 .el-icon { color: var(--primary-bright); }
+.coach-head h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.coach-head h1 .el-icon { color: var(--primary-bright); }
 .head-sub { margin: 4px 0 0; font-size: 12.5px; }
 
 .chat-box { flex: 1; overflow-y: auto; padding: 18px; min-height: 0; }
@@ -190,14 +191,24 @@ function scrollBottom(force) {
   display: flex; align-items: center; justify-content: center; color: var(--primary-bright);
   background: rgba(99, 102, 241, .12); border: 1px solid rgba(99, 102, 241, .35);
 }
-.empty h3 { margin: 0 0 8px; font-size: 18px; }
+.empty h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
 .empty p { max-width: 460px; margin: 0 auto 22px; font-size: 13px; line-height: 1.8; }
 .suggests { display: flex; flex-wrap: wrap; gap: 9px; justify-content: center; max-width: 560px; margin: 0 auto; }
 .suggest {
-  padding: 7px 14px; border: 1px solid var(--border-bright); border-radius: 999px; cursor: pointer;
-  color: var(--text); font-size: 13px; background: rgba(19, 23, 34, .7); transition: all .18s; font-family: inherit;
+  --el-button-bg-color: rgba(19, 23, 34, .7);
+  --el-button-border-color: var(--border-bright);
+  --el-button-text-color: var(--text);
+  --el-button-hover-bg-color: rgba(99, 102, 241, .1);
+  --el-button-hover-border-color: var(--primary);
+  --el-button-hover-text-color: var(--primary-bright);
+  --el-button-active-bg-color: rgba(99, 102, 241, .16);
+  --el-button-active-border-color: var(--primary);
+  --el-button-active-text-color: var(--primary-bright);
+  height: auto; padding: 7px 14px; font-size: 13px; font-family: inherit;
+  transition: transform .18s, border-color .18s, color .18s, background-color .18s;
 }
-.suggest:hover { border-color: var(--primary); color: var(--primary-bright); transform: translateY(-1px); }
+.suggest:hover { transform: translateY(-1px); }
+.suggests .suggest + .suggest { margin-left: 0; }
 
 .msg { margin-bottom: 18px; }
 .msg-meta { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
@@ -211,30 +222,43 @@ function scrollBottom(force) {
   background: rgba(99, 102, 241, .07); border: 1px solid rgba(99, 102, 241, .22);
   border-radius: 10px; padding: 9px 14px;
 }
-.text-seg { white-space: pre-wrap; word-break: break-word; color: #c9d1d9; }
+.text-seg { white-space: pre-wrap; word-break: break-word; color: var(--text-soft); }
 .text-seg strong { color: var(--text); font-weight: 600; }
 .inline-code {
-  background: #0d1117; border: 1px solid var(--border); border-radius: 4px;
-  padding: 0 5px; font-size: 12px; color: #79c0ff;
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px;
+  padding: 0 5px; font-size: 12px; color: var(--info);
 }
 .text-seg + .text-seg, .code-seg + .text-seg, .text-seg + .code-seg { margin-top: 8px; }
 .code-seg {
-  margin: 0; background: #0d1117; border: 1px solid var(--border); border-radius: 8px;
+  margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
   padding: 10px 14px; font-size: 12.5px; line-height: 1.8; color: #7ee787;
   white-space: pre-wrap; word-break: break-all;
 }
 .cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent); vertical-align: -2px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.msg-error { margin-top: 6px; color: #f85149; font-size: 12.5px; }
+.msg-error { margin-top: 6px; color: var(--danger-bright); font-size: 12.5px; }
 
 .refs { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
 .refs-label { font-size: 11.5px; color: var(--muted); }
 .ref-chip {
-  padding: 2px 10px; border: 1px solid var(--border-bright); border-radius: 999px; cursor: pointer;
-  background: transparent; color: var(--muted); font-size: 11.5px; transition: all .15s; font-family: inherit;
+  --el-button-bg-color: transparent;
+  --el-button-border-color: var(--border-bright);
+  --el-button-text-color: var(--muted);
+  --el-button-hover-bg-color: transparent;
+  --el-button-hover-border-color: var(--primary);
+  --el-button-hover-text-color: var(--primary-bright);
+  --el-button-active-bg-color: rgba(99, 102, 241, .1);
+  --el-button-active-border-color: var(--primary);
+  --el-button-active-text-color: var(--primary-bright);
+  height: auto; padding: 2px 10px; font-size: 11.5px; font-family: inherit;
+  transition: color .15s, border-color .15s, background-color .15s;
 }
-.ref-chip:hover { color: var(--primary-bright); border-color: var(--primary); }
-.ref-chip.open { color: var(--primary-bright); border-color: var(--primary); background: rgba(99, 102, 241, .1); }
+.ref-chip.open {
+  --el-button-bg-color: rgba(99, 102, 241, .1);
+  --el-button-border-color: var(--primary);
+  --el-button-text-color: var(--primary-bright);
+}
+.refs .ref-chip + .ref-chip { margin-left: 0; }
 .ref-content {
   margin-top: 8px; padding: 10px 14px; background: var(--bg-soft); border: 1px solid var(--border);
   border-radius: 8px; font-size: 12.5px; line-height: 1.8; color: var(--muted);

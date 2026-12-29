@@ -1,7 +1,7 @@
 <template>
   <div v-loading="!stats && !loadError">
-    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
-      <h3 style="margin-top:0">无法加载统计</h3>
+    <div v-if="loadError" class="card state-card">
+      <h3>无法加载统计</h3>
       <p class="muted">{{ loadError }}</p>
       <el-button type="primary" @click="reload">重试</el-button>
     </div>
@@ -13,8 +13,8 @@
         <div class="stat-item"><div><div class="stat-num">{{ stats.openIssues }}</div><div class="stat-label">打开的任务</div></div></div>
       </div>
       <div class="chart-grid">
-        <div><h4 class="chart-title">近30天提交趋势</h4><div ref="trendEl" style="height:280px"></div></div>
-        <div><h4 class="chart-title">PR 评审情况</h4><div ref="prEl" style="height:280px"></div></div>
+        <div><h2 class="chart-title">近30天提交趋势</h2><div ref="trendEl" class="chart-box"></div></div>
+        <div><h2 class="chart-title">PR 评审情况</h2><div ref="prEl" class="chart-box"></div></div>
       </div>
     </template>
   </div>
@@ -96,6 +96,7 @@ onUnmounted(() => {
 
 <style scoped>
 .chart-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; }
-.chart-title { margin: 0 0 12px; }
+.chart-title { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.chart-box { height: 280px; }
 @media (max-width: 900px) { .chart-grid { grid-template-columns: 1fr; } }
 </style>

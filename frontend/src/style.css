@@ -3,6 +3,8 @@
    —— 深色底、编辑式排版、克制留白、强层级、微动效 */
 :root {
   --primary: #6366f1;
+  --primary-action: #5e6ad2;
+  --primary-hover: #6b74e0;
   --primary-bright: #818cf8;
   --accent: #22d3ee;
   --bg: #0b0e14;
@@ -12,7 +14,15 @@
   --border: #1f2633;
   --border-bright: #2c3547;
   --text: #e6edf3;
+  --text-soft: #c9d1d9;
   --muted: #8b949e;
+  --info: #79c0ff;
+  --warning: #fbbf24;
+  --success: #238636;
+  --success-bright: #3fb950;
+  --danger: #da3633;
+  --danger-bright: #f85149;
+  --code-bg: #0d1117;
   --radius: 10px;
   --shadow: 0 1px 3px rgba(0, 0, 0, .4);
   --shadow-hover: 0 10px 32px rgba(0, 0, 0, .5);
@@ -56,9 +66,19 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .flex { display: flex; align-items: center; gap: 8px; }
 .spacer { flex: 1; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 
 .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-.page-head h2 { margin: 0; font-size: 22px; }
+.page-head h1, .page-head h2 { margin: 0; font-size: 22px; }
+.page-title { margin: 0 0 14px; font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: .2px; }
+.section-title { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: .2px; }
+.card-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: .2px; }
+/* 页面级加载失败 / 无权限提示卡：各详情页共用同一形态 */
+.state-card { max-width: 520px; margin: 60px auto; text-align: center; padding: 32px; }
+.state-card h3 { margin-top: 0; }
 
 /* 数据展示条：纯数据展示，不做卡片外观，避免与可点击卡片混淆 */
 .stat-strip { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 20px; }
@@ -156,6 +176,14 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 /* Lucide 数据内层 g 自带 stroke-width=2，会盖掉根节点设置，这里统一压到 1.75 */
 .el-icon svg [stroke-width] { stroke-width: 1.75; }
 .el-tag { border-radius: 6px; }
+/* 通知徽章默认红底白字对比度不足（#f56c6c ≈ 2.9:1），改用深一档的危险色（≈4.6:1） */
+.el-badge__content--danger { background-color: var(--danger); border-color: var(--danger); font-weight: 600; }
+/* 单选按钮激活态：EP 默认 #409eff 白字对比度仅 2.8:1，统一为品牌主操作靛蓝 */
+.el-radio-button {
+  --el-radio-button-checked-bg-color: var(--primary-action);
+  --el-radio-button-checked-border-color: var(--primary-action);
+  --el-radio-button-checked-text-color: #fff;
+}
 .el-input__wrapper, .el-textarea__inner { border-radius: 8px; }
 .el-tabs__item { font-size: 14px; }
 .el-tabs__active-bar { background: var(--gradient); height: 2px; }
@@ -165,6 +193,7 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 /* 整行可点的列表：外观不变，仅让 hover 高亮与点击直觉一致 */
 .row-link .el-table__body tr { cursor: pointer; }
 .el-table th.el-table__cell { color: var(--muted); font-weight: 600; }
+.el-timeline-item__content { overflow-wrap: anywhere; }
 .el-dialog { border-radius: 12px; border: 1px solid var(--border); }
 .el-card { border-radius: var(--radius); }
 .el-empty__description p { color: var(--muted); }
@@ -172,6 +201,7 @@ h2, h3, h4 { color: var(--text); letter-spacing: .2px; }
 
 /* 键盘可达性 */
 :focus-visible { outline: 2px solid var(--primary-bright); outline-offset: 2px; }
+.cg-scroll:focus-visible { outline: 2px solid var(--primary-bright); outline-offset: -2px; }
 
 /* 滚动条（Firefox 用 scrollbar-color，WebKit 用伪元素） */
 html { scrollbar-width: thin; scrollbar-color: #2c3547 transparent; }

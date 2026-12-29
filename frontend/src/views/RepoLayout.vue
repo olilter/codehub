@@ -1,29 +1,29 @@
 <template>
   <div class="page" v-loading="!repo && !loadError">
-    <div v-if="loadError" class="card" style="max-width:520px;margin:60px auto;text-align:center;padding:32px">
-      <h3 style="margin-top:0">无法打开仓库</h3>
+    <div v-if="loadError" class="card state-card">
+      <h3>无法打开仓库</h3>
       <p class="muted">{{ loadError }}</p>
       <el-button type="primary" @click="router.push('/')">返回工作台</el-button>
     </div>
     <template v-if="repo">
       <div class="card repo-head">
-        <div class="flex">
+        <div class="flex repo-head-row">
           <Avatar :name="repo.ownerName" :size="46" />
-          <div style="min-width:0">
-            <h2 style="margin:0;font-size:20px">
-              <router-link to="/" class="muted" style="font-weight:400;font-size:14px">仓库</router-link>
-              <span class="muted" style="font-weight:400"> / </span>
+          <div class="repo-title">
+            <h1>
+              <router-link to="/" class="muted repo-crumb">仓库</router-link>
+              <span class="muted repo-crumb"> / </span>
               {{ repo.ownerName }}/<b>{{ repo.name }}</b>
-            </h2>
-            <div class="muted" v-if="repo.description" style="margin-top:3px">{{ repo.description }}</div>
+            </h1>
+            <div class="muted repo-desc" v-if="repo.description">{{ repo.description }}</div>
           </div>
           <div class="spacer"></div>
           <el-tag :type="repo.visibility === 1 ? 'success' : 'info'" effect="light">{{ repo.visibility === 1 ? '公开' : '私有' }}</el-tag>
           <el-tag v-if="myRole" type="warning" effect="plain">{{ roleLabel[myRole] }}</el-tag>
-          <el-popover placement="bottom" width="420" trigger="click">
+          <el-popover placement="bottom" width="min(420px, calc(100vw - 24px))" trigger="click">
             <template #reference><el-button :icon="Link">克隆地址</el-button></template>
-            <div class="muted" style="margin-bottom:6px">使用平台账号密码认证：</div>
-            <el-input :model-value="cloneUrl" readonly>
+            <div class="muted clone-tip">使用平台账号密码认证：</div>
+            <el-input :model-value="cloneUrl" readonly aria-label="克隆地址">
               <template #append><el-button @click="copy">复制</el-button></template>
             </el-input>
           </el-popover>
@@ -127,7 +127,21 @@ onMounted(() => { load(); syncTab() })
 
 <style scoped>
 .repo-head { padding: 18px 20px; }
+.repo-head-row { gap: 8px; }
+.repo-title { min-width: 0; }
+.repo-title h1 { margin: 0; font-size: 20px; font-weight: 400; letter-spacing: .2px; overflow-wrap: anywhere; }
+.repo-crumb { font-size: 14px; font-weight: 400; }
+.repo-desc { margin-top: 3px; }
+.clone-tip { margin-bottom: 6px; }
 .repo-tabs { margin-bottom: 14px; }
 .repo-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 .tab-label { display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 720px) {
+  .repo-head { padding: 14px; }
+  .repo-head-row { flex-wrap: wrap; row-gap: 8px; }
+  .repo-title { flex: 1 1 calc(100% - 60px); }
+  .repo-head-row .spacer { display: none; }
+  .repo-tabs :deep(.el-tabs__item) { padding: 0 10px; font-size: 13px; }
+  .repo-tabs :deep(.el-tabs__nav-prev), .repo-tabs :deep(.el-tabs__nav-next) { padding: 0 8px; }
+}
 </style>

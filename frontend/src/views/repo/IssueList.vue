@@ -1,6 +1,6 @@
 <template>
   <div class="card">
-    <div class="flex" style="margin-bottom:12px">
+    <div class="flex list-toolbar">
       <el-radio-group v-model="status" @change="load">
         <el-radio-button value="ALL">全部</el-radio-button>
         <el-radio-button value="OPEN">打开</el-radio-button>
@@ -10,20 +10,24 @@
       <el-button v-if="canDevelop" type="primary" size="small" @click="dialog = true">新建任务</el-button>
     </div>
     <el-table :data="issues" v-loading="loading" empty-text="暂无任务" class="row-link" @row-click="openRow">
-      <el-table-column label="标题" min-width="300">
+      <el-table-column label="标题" min-width="220">
         <template #default="{ row }">
-          <el-tag :type="row.status === 'OPEN' ? 'success' : 'info'" size="small" style="margin-right:8px">{{ row.status === 'OPEN' ? '打开' : '已关闭' }}</el-tag>
-          <router-link :to="`/repo/${repoId}/issue/${row.id}`" style="font-weight:600">#{{ row.number }} {{ row.title }}</router-link>
+          <el-tag :type="row.status === 'OPEN' ? 'success' : 'info'" size="small" class="issue-tag">{{ row.status === 'OPEN' ? '打开' : '已关闭' }}</el-tag>
+          <router-link :to="`/repo/${repoId}/issue/${row.id}`" class="issue-link">#{{ row.number }} {{ row.title }}</router-link>
+          <div v-if="isMobile" class="muted issue-sub">
+            指派给 {{ row.assignee?.nickname || '未指派' }} · {{ row.commentCount }} 评论 ·
+            <span :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column label="发起人" width="110">
+      <el-table-column v-if="!isMobile" label="发起人" width="110">
         <template #default="{ row }">{{ row.author?.nickname }}</template>
       </el-table-column>
-      <el-table-column label="指派人" width="110">
+      <el-table-column v-if="!isMobile" label="指派人" width="110">
         <template #default="{ row }">{{ row.assignee?.nickname || '-' }}</template>
       </el-table-column>
-      <el-table-column label="评论" prop="commentCount" width="70" />
-      <el-table-column label="创建时间" width="160">
+      <el-table-column v-if="!isMobile" label="评论" prop="commentCount" width="70" />
+      <el-table-column v-if="!isMobile" label="创建时间" width="160">
         <template #default="{ row }"><span class="muted" :title="fmtTime(row.createdAt)">{{ timeAgo(row.createdAt) }}</span></template>
       </el-table-column>
     </el-table>
@@ -33,7 +37,7 @@
         <el-form-item label="标题" required><el-input v-model="form.title" /></el-form-item>
         <el-form-item label="内容"><el-input v-model="form.content" type="textarea" :rows="4" /></el-form-item>
         <el-form-item label="指派给">
-          <el-select v-model="form.assigneeId" clearable style="width:100%" placeholder="不指派">
+          <el-select v-model="form.assigneeId" clearable style="width:100%" placeholder="不指派" aria-label="指派给">
             <el-option v-for="m in members" :key="m.id" :label="m.nickname" :value="m.id" />
           </el-select>
         </el-form-item>
@@ -51,11 +55,13 @@ import { inject, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../../api'
+import { useIsMobile } from '../../utils/viewport'
 import { fmtTime, timeAgo } from '../../utils/format'
 
 const router = useRouter()
 const repoId = inject('repoId')
 const canDevelop = inject('canDevelop')
+const isMobile = useIsMobile()
 const issues = ref([])
 const members = ref([])
 const status = ref('ALL')
@@ -86,3 +92,10 @@ onMounted(async () => {
   try { members.value = await api.get(`/repos/${repoId.value}/members`) } catch { /* 忽略 */ }
 })
 </script>
+
+<style scoped>
+.list-toolbar { margin-bottom: 12px; flex-wrap: wrap; row-gap: 8px; }
+.issue-tag { margin-right: 8px; }
+.issue-link { font-weight: 600; }
+.issue-sub { margin-top: 2px; }
+</style>

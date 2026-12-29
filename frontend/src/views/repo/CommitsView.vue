@@ -1,7 +1,7 @@
 <template>
   <div class="card">
-    <div class="flex" style="margin-bottom:12px">
-      <el-select v-model="curRef" style="width:220px" filterable @change="page = 1; load()">
+    <div class="flex list-toolbar">
+      <el-select v-model="curRef" class="ref-select" filterable aria-label="选择分支" @change="page = 1; load()">
         <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
       </el-select>
       <div class="spacer"></div>
@@ -10,18 +10,22 @@
       <el-button size="small" :disabled="!hasMore" @click="page++; load()">下一页</el-button>
     </div>
     <el-table :data="commits" v-loading="loading" empty-text="暂无提交" class="row-link" @row-click="openRow">
-      <el-table-column label="提交信息" min-width="320">
+      <el-table-column label="提交信息" min-width="220">
         <template #default="{ row }">
-          <router-link :to="`/repo/${repoId}/commit/${row.sha}`" style="font-weight:600">{{ row.shortMessage }}</router-link>
+          <router-link :to="`/repo/${repoId}/commit/${row.sha}`" class="commit-link">{{ row.shortMessage }}</router-link>
+          <div v-if="isMobile" class="muted commit-sub">
+            {{ row.authorName }} · <span class="mono">{{ row.shortSha }}</span> ·
+            <span :title="fmtTime(row.time)">{{ timeAgo(row.time) }}</span>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column label="作者" width="140">
+      <el-table-column v-if="!isMobile" label="作者" width="140">
         <template #default="{ row }">{{ row.authorName }}</template>
       </el-table-column>
-      <el-table-column label="SHA" width="110">
+      <el-table-column v-if="!isMobile" label="SHA" width="110">
         <template #default="{ row }"><span class="mono muted">{{ row.shortSha }}</span></template>
       </el-table-column>
-      <el-table-column label="时间" width="170">
+      <el-table-column v-if="!isMobile" label="时间" width="170">
         <template #default="{ row }"><span class="muted" :title="fmtTime(row.time)">{{ timeAgo(row.time) }}</span></template>
       </el-table-column>
     </el-table>
@@ -32,11 +36,13 @@
 import { inject, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../../api'
+import { useIsMobile } from '../../utils/viewport'
 import { fmtTime, timeAgo } from '../../utils/format'
 
 const router = useRouter()
 const repo = inject('repo')
 const repoId = inject('repoId')
+const isMobile = useIsMobile()
 const curRef = ref('')
 const branches = ref([])
 const commits = ref([])
@@ -65,3 +71,14 @@ onMounted(async () => {
   load()
 })
 </script>
+
+<style scoped>
+.list-toolbar { margin-bottom: 12px; flex-wrap: wrap; row-gap: 8px; }
+.ref-select { width: 220px; }
+.commit-link { font-weight: 600; }
+.commit-sub { margin-top: 2px; }
+@media (max-width: 520px) {
+  .ref-select { width: 100%; }
+  .list-toolbar .spacer { display: none; }
+}
+</style>

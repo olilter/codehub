@@ -1,10 +1,10 @@
 <template>
-  <div class="card" style="max-width:640px;text-align:center;padding:32px" v-if="repo && !canAdmin">
-    <h3 style="margin-top:0">无权限</h3>
+  <div class="card state-card" v-if="repo && !canAdmin">
+    <h3>无权限</h3>
     <p class="muted">仅仓库管理员及以上可修改设置。</p>
   </div>
-  <div class="card" style="max-width:640px" v-else-if="repo">
-    <h3 style="margin-top:0">仓库设置</h3>
+  <div class="card settings-card" v-else-if="repo">
+    <h2 class="section-title settings-title">仓库设置</h2>
     <el-form label-width="100px">
       <el-form-item label="描述">
         <el-input v-model="form.description" type="textarea" :rows="2" />
@@ -16,7 +16,7 @@
         </el-radio-group>
       </el-form-item>
       <el-form-item label="默认分支">
-        <el-select v-model="form.defaultBranch" style="width:240px" filterable>
+        <el-select v-model="form.defaultBranch" style="width:240px" filterable aria-label="默认分支">
           <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
         </el-select>
       </el-form-item>
@@ -26,7 +26,7 @@
     </el-form>
     <el-divider />
     <div class="danger-zone" v-if="myRole === 'OWNER'">
-      <h4 style="margin-top:0;color:#f85149">危险操作</h4>
+      <h3 class="card-title danger-title">危险操作</h3>
       <p class="muted">删除仓库后列表不再展示（磁盘数据归档保留，可联系管理员恢复）。仅拥有者可操作。</p>
       <el-button type="danger" @click="del">删除仓库</el-button>
     </div>
@@ -78,5 +78,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.settings-card { max-width: 640px; }
+.settings-title { margin-bottom: 16px; }
 .danger-zone { border: 1px solid rgba(248, 81, 73, .35); border-radius: 8px; padding: 16px; }
+.danger-title { color: var(--danger-bright); margin-bottom: 8px; }
 </style>

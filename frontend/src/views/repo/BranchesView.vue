@@ -16,24 +16,25 @@
 
     <template v-else>
     <div class="card">
-      <div class="flex" style="margin-bottom:12px">
-        <h3 style="margin:0">分支</h3>
+      <div class="flex list-toolbar">
+        <h2 class="section-title">分支</h2>
         <div class="spacer"></div>
         <el-button v-if="canDevelop" type="primary" size="small" @click="openCreate('branch')">新建分支</el-button>
       </div>
       <el-table :data="branches" empty-text="暂无分支">
-        <el-table-column label="分支名" min-width="220">
+        <el-table-column label="分支名" :min-width="isMobile ? 120 : 220">
           <template #default="{ row }">
-            <span class="mono">{{ row.name }}</span>
-            <el-tag v-if="row.isDefault" size="small" type="success" style="margin-left:8px">默认</el-tag>
+            <span class="mono branch-name">{{ row.name }}</span>
+            <el-tag v-if="row.isDefault" size="small" type="success" class="default-tag">默认</el-tag>
+            <div v-if="isMobile && row.sha" class="muted mono branch-sha">{{ row.sha.slice(0, 7) }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="HEAD" width="120">
+        <el-table-column v-if="!isMobile" label="HEAD" width="120">
           <template #default="{ row }">
             <router-link :to="`/repo/${repoId}/commit/${row.sha}`" class="mono muted">{{ row.sha.slice(0, 7) }}</router-link>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180">
+        <el-table-column label="操作" :width="isMobile ? 128 : 180">
           <template #default="{ row }">
             <router-link :to="`/repo/${repoId}/code?ref=${row.name}`"><el-button size="small" text type="primary">浏览</el-button></router-link>
             <el-button v-if="canDevelop && !row.isDefault" size="small" text type="danger" @click="del('branches', row.name)">删除</el-button>
@@ -43,21 +44,24 @@
     </div>
 
     <div class="card">
-      <div class="flex" style="margin-bottom:12px">
-        <h3 style="margin:0">标签</h3>
+      <div class="flex list-toolbar">
+        <h2 class="section-title">标签</h2>
         <div class="spacer"></div>
         <el-button v-if="canDevelop" type="primary" size="small" @click="openCreate('tag')">新建标签</el-button>
       </div>
       <el-table :data="tags" empty-text="暂无标签">
-        <el-table-column label="标签名" min-width="200">
-          <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
+        <el-table-column label="标签名" :min-width="isMobile ? 140 : 200">
+          <template #default="{ row }">
+            <span class="mono branch-name">{{ row.name }}</span>
+            <div v-if="isMobile" class="muted mono branch-sha">{{ row.sha.slice(0, 7) }}</div>
+          </template>
         </el-table-column>
-        <el-table-column label="指向提交" width="120">
+        <el-table-column v-if="!isMobile" label="指向提交" width="120">
           <template #default="{ row }">
             <router-link :to="`/repo/${repoId}/commit/${row.sha}`" class="mono muted">{{ row.sha.slice(0, 7) }}</router-link>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100">
+        <el-table-column label="操作" :width="isMobile ? 76 : 100">
           <template #default="{ row }">
             <el-button v-if="canDevelop" size="small" text type="danger" @click="del('tags', row.name)">删除</el-button>
           </template>
@@ -72,7 +76,7 @@
           <el-input v-model="form.name" placeholder="如 feature/login 或 v1.0.0" />
         </el-form-item>
         <el-form-item label="基于">
-          <el-select v-model="form.fromRef" style="width:100%" filterable>
+          <el-select v-model="form.fromRef" style="width:100%" filterable aria-label="基于分支">
             <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
           </el-select>
         </el-form-item>
@@ -89,11 +93,13 @@
 import { inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../../api'
+import { useIsMobile } from '../../utils/viewport'
 import CommitGraph from '../../components/CommitGraph.vue'
 
 const repoId = inject('repoId')
 const repo = inject('repo')
 const canDevelop = inject('canDevelop')
+const isMobile = useIsMobile()
 const branches = ref([])
 const tags = ref([])
 const dialog = ref(false)
@@ -135,3 +141,10 @@ async function del(type, name) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.list-toolbar { margin-bottom: 12px; flex-wrap: wrap; row-gap: 8px; }
+.branch-name { overflow-wrap: anywhere; }
+.default-tag { margin-left: 8px; }
+.branch-sha { margin-top: 2px; font-size: 12px; }
+</style>

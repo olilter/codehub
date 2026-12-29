@@ -16,6 +16,7 @@
     </div>
 
     <div class="cg-scroll" ref="scrollRef" v-if="commits.length" :class="{ dragging: isDragging }"
+         tabindex="0" role="region" aria-label="提交图谱，可用方向键滚动，或按住鼠标拖动平移"
          @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
       <div class="cg-body" :style="{ width: graph.width + 'px', height: graph.height + 'px' }">
         <svg class="cg-svg" :width="graph.width" :height="graph.height">

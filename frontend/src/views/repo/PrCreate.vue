@@ -1,7 +1,7 @@
 <template>
   <div class="card" style="max-width:760px">
     <div class="flex" style="margin-bottom:14px">
-      <h3 style="margin:0">发起合并请求</h3>
+      <h2 class="section-title">发起合并请求</h2>
       <div class="spacer"></div>
       <router-link to="/guide#pr" class="muted" style="font-size:12.5px">什么是 PR？看可视化指引 →</router-link>
     </div>
@@ -9,11 +9,11 @@
       <el-form-item label="分支选择">
         <div style="width:100%">
           <div class="flex">
-            <el-select v-model="form.targetBranch" style="flex:1" filterable placeholder="目标分支">
+            <el-select v-model="form.targetBranch" style="flex:1" filterable placeholder="目标分支" aria-label="目标分支">
               <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
             </el-select>
             <span>←</span>
-            <el-select v-model="form.sourceBranch" style="flex:1" filterable placeholder="源分支">
+            <el-select v-model="form.sourceBranch" style="flex:1" filterable placeholder="源分支" aria-label="源分支">
               <el-option v-for="b in branches" :key="b.name" :label="b.name" :value="b.name" />
             </el-select>
           </div>

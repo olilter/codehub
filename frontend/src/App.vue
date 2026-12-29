@@ -8,19 +8,20 @@
         </router-link>
         <span class="slogan">轻量级代码托管与代码评审平台</span>
         <div class="spacer"></div>
-        <router-link v-if="store.loggedIn" to="/coach" class="guide-link">
+        <router-link v-if="store.loggedIn" to="/coach" class="guide-link" aria-label="Git 教练" title="Git 教练">
           <el-icon :size="15"><GraduationCap /></el-icon>
           <span>Git 教练</span>
         </router-link>
-        <router-link to="/guide" class="guide-link">
+        <router-link to="/guide" class="guide-link" aria-label="新手指引" title="新手指引">
           <el-icon :size="15"><CircleHelp /></el-icon>
           <span>新手指引</span>
         </router-link>
         <template v-if="store.loggedIn">
-          <router-link to="/repos/new">
-            <el-button size="small" type="primary" :icon="Plus">新建仓库</el-button>
+          <router-link to="/repos/new" aria-label="新建仓库" title="新建仓库">
+            <el-button size="small" type="primary" :icon="Plus"><span class="btn-label">新建仓库</span></el-button>
           </router-link>
-          <router-link to="/notifications" class="notif-link">
+          <router-link to="/notifications" class="notif-link" title="站内通知">
+            <span class="sr-only">站内通知</span>
             <el-badge :value="store.unread" :hidden="!store.unread" :max="99">
               <el-icon :size="18"><Bell /></el-icon>
             </el-badge>
@@ -42,7 +43,9 @@
         <router-link v-else to="/login"><el-button size="small">登录</el-button></router-link>
       </div>
     </header>
-    <router-view />
+    <main class="app-main">
+      <router-view />
+    </main>
   </div>
 </template>
 
@@ -77,7 +80,7 @@ onMounted(() => {
 <style scoped>
 .topbar { background: rgba(11, 14, 20, .88); backdrop-filter: blur(12px); color: #fff; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid #1f2633; }
 .topbar-inner { max-width: 1140px; margin: 0 auto; padding: 9px 16px; display: flex; align-items: center; gap: 14px; }
-.logo { color: #fff; font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.logo { color: #fff; font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .logo:hover { color: #fff; }
 .logo-mark {
   width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
@@ -94,10 +97,20 @@ onMounted(() => {
 .slogan { color: #8b949e; font-size: 12px; }
 .notif-link { color: #8b949e; display: flex; align-items: center; padding: 4px; }
 .notif-link:hover { color: #fff; }
-.guide-link { color: #8b949e; display: flex; align-items: center; gap: 5px; font-size: 13px; padding: 4px 8px; border-radius: 8px; }
+.guide-link { color: #8b949e; display: flex; align-items: center; gap: 5px; font-size: 13px; padding: 4px 8px; border-radius: 8px; white-space: nowrap; }
 .guide-link:hover { color: #a5b4fc; background: rgba(99, 102, 241, .12); }
-.user-chip { color: #fff; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: 8px; }
+.user-chip { color: #fff; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: 8px; white-space: nowrap; }
 .user-chip:hover { background: rgba(255, 255, 255, .08); }
 .user-name { font-size: 13px; }
-@media (max-width: 720px) { .slogan { display: none; } }
+/* 窄屏收起次要文字，只保留图标与主操作，避免顶栏撑出横向滚动 */
+@media (max-width: 720px) {
+  .topbar-inner { gap: 8px; padding: 8px 12px; }
+  .slogan, .guide-link span, .btn-label, .user-name { display: none; }
+  .guide-link { padding: 6px; }
+  .logo { font-size: 16px; gap: 6px; }
+}
+@media (max-width: 380px) {
+  .topbar-inner { gap: 6px; padding: 8px 10px; }
+  .logo { font-size: 15px; }
+}
 </style>
