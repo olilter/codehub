@@ -1,20 +1,5 @@
 <template>
   <div>
-    <div class="flex" style="margin-bottom:12px">
-      <el-radio-group v-model="viewMode" size="small">
-        <el-radio-button value="list">列表视图</el-radio-button>
-        <el-radio-button value="graph">星图视图</el-radio-button>
-      </el-radio-group>
-      <div class="spacer"></div>
-      <template v-if="canDevelop && viewMode === 'graph'">
-        <el-button size="small" @click="openCreate('tag')">新建标签</el-button>
-        <el-button size="small" type="primary" @click="openCreate('branch')">新建分支</el-button>
-      </template>
-    </div>
-
-    <CommitGraph v-if="viewMode === 'graph'" :key="graphKey" :repo-id="repoId" />
-
-    <template v-else>
     <div class="card">
       <div class="flex list-toolbar">
         <h2 class="section-title">分支</h2>
@@ -68,7 +53,6 @@
         </el-table-column>
       </el-table>
     </div>
-    </template>
 
     <el-dialog v-model="dialog" :title="kind === 'branch' ? '新建分支' : '新建标签'" width="440px">
       <el-form label-width="80px">
@@ -94,7 +78,6 @@ import { inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../../api'
 import { useIsMobile } from '../../utils/viewport'
-import CommitGraph from '../../components/CommitGraph.vue'
 
 const repoId = inject('repoId')
 const repo = inject('repo')
@@ -105,12 +88,12 @@ const tags = ref([])
 const dialog = ref(false)
 const kind = ref('branch')
 const form = reactive({ name: '', fromRef: '' })
-const viewMode = ref('list')
-const graphKey = ref(0)
 
 async function load() {
-  branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
-  tags.value = await api.get(`/repos/${repoId.value}/code/tags`)
+  try {
+    branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
+    tags.value = await api.get(`/repos/${repoId.value}/code/tags`)
+  } catch { /* 错误提示由 api 拦截器统一处理 */ }
 }
 
 function openCreate(k) {
@@ -126,7 +109,6 @@ async function create() {
   ElMessage.success('创建成功')
   dialog.value = false
   load()
-  graphKey.value++
 }
 
 async function del(type, name) {
@@ -136,7 +118,6 @@ async function del(type, name) {
   await api.delete(`/repos/${repoId.value}/code/${type}`, { params: { name } })
   ElMessage.success('已删除')
   load()
-  graphKey.value++
 }
 
 onMounted(load)

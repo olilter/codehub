@@ -10,7 +10,7 @@
       </el-button>
     </div>
 
-    <div class="chat-box card" ref="listEl">
+    <div ref="listEl" class="chat-box card">
       <div v-if="!messages.length" class="empty">
         <div class="empty-icon"><el-icon :size="28"><GraduationCap /></el-icon></div>
         <h2>Git 卡住了？问教练。</h2>
@@ -181,57 +181,59 @@ function scrollBottom(force) {
 .coach-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 2px 12px; }
 .coach-head h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
 .coach-head h1 .el-icon { color: var(--primary-bright); }
-.head-sub { margin: 4px 0 0; font-size: 12.5px; }
+.head-sub { margin: 4px 0 0; font-size: var(--text-xs); }
 
 .chat-box { flex: 1; overflow-y: auto; padding: 18px; min-height: 0; }
 
 .empty { text-align: center; padding: 48px 20px 20px; }
 .empty-icon {
-  width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px;
+  width: 56px; height: 56px; margin: 0 auto 14px; border-radius: var(--radius-xxl);
   display: flex; align-items: center; justify-content: center; color: var(--primary-bright);
-  background: rgba(99, 102, 241, .12); border: 1px solid rgba(99, 102, 241, .35);
+  background: rgba(var(--primary-rgb), .12); border: 1px solid rgba(var(--primary-bright-rgb), .32);
 }
 .empty h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
 .empty p { max-width: 460px; margin: 0 auto 22px; font-size: 13px; line-height: 1.8; }
 .suggests { display: flex; flex-wrap: wrap; gap: 9px; justify-content: center; max-width: 560px; margin: 0 auto; }
 .suggest {
-  --el-button-bg-color: rgba(19, 23, 34, .7);
+  --el-button-bg-color: var(--bg-soft);
   --el-button-border-color: var(--border-bright);
   --el-button-text-color: var(--text);
-  --el-button-hover-bg-color: rgba(99, 102, 241, .1);
+  --el-button-hover-bg-color: rgba(var(--primary-rgb), .10);
   --el-button-hover-border-color: var(--primary);
   --el-button-hover-text-color: var(--primary-bright);
-  --el-button-active-bg-color: rgba(99, 102, 241, .16);
+  --el-button-active-bg-color: rgba(var(--primary-rgb), .16);
   --el-button-active-border-color: var(--primary);
   --el-button-active-text-color: var(--primary-bright);
   height: auto; padding: 7px 14px; font-size: 13px; font-family: inherit;
-  transition: transform .18s, border-color .18s, color .18s, background-color .18s;
+  transition: transform 160ms var(--ease-out), border-color 150ms ease, color 150ms ease, background-color 150ms ease;
 }
-.suggest:hover { transform: translateY(-1px); }
+@media (hover: hover) and (pointer: fine) {
+  .suggest:hover { transform: translateY(-1px); }
+}
 .suggests .suggest + .suggest { margin-left: 0; }
 
 .msg { margin-bottom: 18px; }
 .msg-meta { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
 .msg-name { font-size: 12.5px; color: var(--muted); }
 .coach-badge {
-  width: 22px; height: 22px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
-  color: #fff; background: linear-gradient(145deg, #828af8, #4640c9);
+  width: 22px; height: 22px; border-radius: var(--radius-md); display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; background: var(--primary-action);
 }
-.msg-body { font-size: 13.5px; line-height: 1.85; }
+.msg-body { font-size: var(--text-sm); line-height: 1.85; }
 .msg.user .msg-body {
-  background: rgba(99, 102, 241, .07); border: 1px solid rgba(99, 102, 241, .22);
-  border-radius: 10px; padding: 9px 14px;
+  background: rgba(var(--primary-rgb), .07); border: 1px solid rgba(var(--primary-bright-rgb), .18);
+  border-radius: var(--radius-lg); padding: 9px 14px;
 }
 .text-seg { white-space: pre-wrap; word-break: break-word; color: var(--text-soft); }
 .text-seg strong { color: var(--text); font-weight: 600; }
 .inline-code {
-  background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px;
-  padding: 0 5px; font-size: 12px; color: var(--info);
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-xs);
+  padding: 0 5px; font-size: 12px; color: var(--primary-bright);
 }
 .text-seg + .text-seg, .code-seg + .text-seg, .text-seg + .code-seg { margin-top: 8px; }
 .code-seg {
-  margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
-  padding: 10px 14px; font-size: 12.5px; line-height: 1.8; color: #7ee787;
+  margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 10px 14px; font-size: var(--text-xs); line-height: 1.8; color: var(--code-fg);
   white-space: pre-wrap; word-break: break-all;
 }
 .cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent); vertical-align: -2px; animation: blink 1s steps(2) infinite; }
@@ -239,7 +241,7 @@ function scrollBottom(force) {
 .msg-error { margin-top: 6px; color: var(--danger-bright); font-size: 12.5px; }
 
 .refs { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
-.refs-label { font-size: 11.5px; color: var(--muted); }
+.refs-label { font-size: var(--text-2xs); color: var(--muted); }
 .ref-chip {
   --el-button-bg-color: transparent;
   --el-button-border-color: var(--border-bright);
@@ -247,25 +249,30 @@ function scrollBottom(force) {
   --el-button-hover-bg-color: transparent;
   --el-button-hover-border-color: var(--primary);
   --el-button-hover-text-color: var(--primary-bright);
-  --el-button-active-bg-color: rgba(99, 102, 241, .1);
+  --el-button-active-bg-color: rgba(var(--primary-rgb), .10);
   --el-button-active-border-color: var(--primary);
   --el-button-active-text-color: var(--primary-bright);
-  height: auto; padding: 2px 10px; font-size: 11.5px; font-family: inherit;
-  transition: color .15s, border-color .15s, background-color .15s;
+  height: auto; padding: 2px 10px; font-size: var(--text-2xs); font-family: inherit;
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
 }
 .ref-chip.open {
-  --el-button-bg-color: rgba(99, 102, 241, .1);
+  --el-button-bg-color: rgba(var(--primary-rgb), .12);
   --el-button-border-color: var(--primary);
   --el-button-text-color: var(--primary-bright);
 }
 .refs .ref-chip + .ref-chip { margin-left: 0; }
 .ref-content {
   margin-top: 8px; padding: 10px 14px; background: var(--bg-soft); border: 1px solid var(--border);
-  border-radius: 8px; font-size: 12.5px; line-height: 1.8; color: var(--muted);
+  border-radius: var(--radius-md); font-size: var(--text-xs); line-height: 1.8; color: var(--muted);
   white-space: pre-wrap; max-height: 240px; overflow-y: auto;
 }
 
 .input-bar { display: flex; align-items: flex-end; gap: 10px; padding: 10px 12px; margin-top: 12px; flex-shrink: 0; }
 .input-bar .el-input { flex: 1; }
 .input-bar :deep(.el-textarea__inner) { background: transparent; box-shadow: none; border: none; padding: 6px 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .suggest, .ref-chip { transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease; }
+  .suggest:hover { transform: none; }
+  .cursor { animation: none; }
+}
 </style>

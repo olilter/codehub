@@ -9,7 +9,7 @@
       <span class="muted">第 {{ page }} 页</span>
       <el-button size="small" :disabled="!hasMore" @click="page++; load()">下一页</el-button>
     </div>
-    <el-table :data="commits" v-loading="loading" empty-text="暂无提交" class="row-link" @row-click="openRow">
+    <el-table v-loading="loading" :data="commits" empty-text="暂无提交" class="row-link" @row-click="openRow">
       <el-table-column label="提交信息" min-width="220">
         <template #default="{ row }">
           <router-link :to="`/repo/${repoId}/commit/${row.sha}`" class="commit-link">{{ row.shortMessage }}</router-link>
@@ -61,12 +61,14 @@ async function load() {
     })
     hasMore.value = list.length > SIZE
     commits.value = list.slice(0, SIZE)
-  } finally { loading.value = false }
+  } catch { /* 错误提示由 api 拦截器统一处理 */ } finally { loading.value = false }
 }
 
 watch(repo, r => { if (r && !curRef.value) { curRef.value = r.defaultBranch; load() } })
 onMounted(async () => {
-  branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
+  try {
+    branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
+  } catch { /* 拦截器已提示 */ }
   if (!curRef.value) curRef.value = repo.value?.defaultBranch || 'master'
   load()
 })

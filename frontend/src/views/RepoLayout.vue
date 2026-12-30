@@ -1,5 +1,5 @@
 <template>
-  <div class="page" v-loading="!repo && !loadError">
+  <div v-loading="!repo && !loadError" class="page">
     <div v-if="loadError" class="card state-card">
       <h3>无法打开仓库</h3>
       <p class="muted">{{ loadError }}</p>
@@ -8,14 +8,14 @@
     <template v-if="repo">
       <div class="card repo-head">
         <div class="flex repo-head-row">
-          <Avatar :name="repo.ownerName" :size="46" />
+          <span class="repo-mark" aria-hidden="true"><el-icon :size="22"><FolderGit2 /></el-icon></span>
           <div class="repo-title">
             <h1>
               <router-link to="/" class="muted repo-crumb">仓库</router-link>
               <span class="muted repo-crumb"> / </span>
               {{ repo.ownerName }}/<b>{{ repo.name }}</b>
             </h1>
-            <div class="muted repo-desc" v-if="repo.description">{{ repo.description }}</div>
+            <div v-if="repo.description" class="muted repo-desc">{{ repo.description }}</div>
           </div>
           <div class="spacer"></div>
           <el-tag :type="repo.visibility === 1 ? 'success' : 'info'" effect="light">{{ repo.visibility === 1 ? '公开' : '私有' }}</el-tag>
@@ -33,8 +33,8 @@
       <el-tabs v-model="activeTab" class="repo-tabs" @tab-change="onTab">
         <el-tab-pane name="code"><template #label><span class="tab-label"><el-icon><Folder /></el-icon>代码</span></template></el-tab-pane>
         <el-tab-pane name="commits"><template #label><span class="tab-label"><el-icon><History /></el-icon>提交</span></template></el-tab-pane>
+        <el-tab-pane name="graph"><template #label><span class="tab-label"><el-icon><Orbit /></el-icon>提交图谱</span></template></el-tab-pane>
         <el-tab-pane name="branches"><template #label><span class="tab-label"><el-icon><GitBranch /></el-icon>分支/标签</span></template></el-tab-pane>
-        <el-tab-pane name="graph"><template #label><span class="tab-label"><el-icon><Orbit /></el-icon>星图</span></template></el-tab-pane>
         <el-tab-pane name="prs">
           <template #label><span class="tab-label"><el-icon><GitPullRequest /></el-icon>合并请求 <el-badge v-if="openPrCount" :value="openPrCount" type="danger" /></span></template>
         </el-tab-pane>
@@ -55,6 +55,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import Link from '~icons/lucide/link'
 import Folder from '~icons/lucide/folder'
+import FolderGit2 from '~icons/lucide/folder-git-2'
 import History from '~icons/lucide/history'
 import GitBranch from '~icons/lucide/git-branch'
 import Orbit from '~icons/lucide/orbit'
@@ -65,7 +66,6 @@ import ChartLine from '~icons/lucide/chart-line'
 import ScrollText from '~icons/lucide/scroll-text'
 import Settings from '~icons/lucide/settings'
 import api from '../api'
-import Avatar from '../components/Avatar.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -128,6 +128,12 @@ onMounted(() => { load(); syncTab() })
 <style scoped>
 .repo-head { padding: 18px 20px; }
 .repo-head-row { gap: 8px; }
+.repo-mark {
+  width: 46px; height: 46px; border-radius: var(--radius-xl); flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(var(--primary-rgb), .10); border: 1px solid rgba(var(--primary-bright-rgb), .16);
+  color: var(--primary-bright);
+}
 .repo-title { min-width: 0; }
 .repo-title h1 { margin: 0; font-size: 20px; font-weight: 400; letter-spacing: .2px; overflow-wrap: anywhere; }
 .repo-crumb { font-size: 14px; font-weight: 400; }

@@ -13,7 +13,7 @@
         <div class="mono muted" style="margin-top:4px">commit {{ commit.sha }}</div>
         <pre v-if="commit.message !== commit.shortMessage + '\n'" class="muted" style="white-space:pre-wrap">{{ commit.message }}</pre>
       </div>
-      <div class="card" v-if="diff">
+      <div v-if="diff" class="card">
         <DiffViewer :diff="diff" />
       </div>
     </template>
@@ -33,8 +33,10 @@ const diff = ref(null)
 
 async function load() {
   const { repoId, sha } = route.params
-  commit.value = await api.get(`/repos/${repoId}/code/commits/${sha}`)
-  diff.value = await api.get(`/repos/${repoId}/code/commits/${sha}/diff`)
+  try {
+    commit.value = await api.get(`/repos/${repoId}/code/commits/${sha}`)
+    diff.value = await api.get(`/repos/${repoId}/code/commits/${sha}/diff`)
+  } catch { /* 错误提示由 api 拦截器统一处理 */ }
 }
 
 watch(() => route.params.sha, load)

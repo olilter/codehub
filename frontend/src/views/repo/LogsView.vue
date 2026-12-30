@@ -1,11 +1,11 @@
 <template>
-  <div class="card state-card" v-if="!canAdmin">
+  <div v-if="!canAdmin" class="card state-card">
     <h3>无权限</h3>
     <p class="muted">仅仓库管理员及以上可查看操作日志。</p>
   </div>
-  <div class="card" v-else>
+  <div v-else class="card">
     <h2 class="section-title logs-title">操作日志</h2>
-    <el-table :data="logs" v-loading="loading" empty-text="暂无日志">
+    <el-table v-loading="loading" :data="logs" empty-text="暂无日志">
       <el-table-column label="操作" :width="isMobile ? 104 : 160">
         <template #default="{ row }"><el-tag size="small" effect="plain" :title="row.action">{{ actionLabel[row.action] || row.action }}</el-tag></template>
       </el-table-column>
@@ -55,7 +55,7 @@ const actionLabel = {
 
 onMounted(async () => {
   loading.value = true
-  try { logs.value = await api.get(`/repos/${repoId.value}/logs`) } finally { loading.value = false }
+  try { logs.value = await api.get(`/repos/${repoId.value}/logs`) } catch { /* 拦截器已提示 */ } finally { loading.value = false }
 })
 </script>
 

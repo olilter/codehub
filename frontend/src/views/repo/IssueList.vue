@@ -9,7 +9,7 @@
       <div class="spacer"></div>
       <el-button v-if="canDevelop" type="primary" size="small" @click="dialog = true">新建任务</el-button>
     </div>
-    <el-table :data="issues" v-loading="loading" empty-text="暂无任务" class="row-link" @row-click="openRow">
+    <el-table v-loading="loading" :data="issues" empty-text="暂无任务" class="row-link" @row-click="openRow">
       <el-table-column label="标题" min-width="220">
         <template #default="{ row }">
           <el-tag :type="row.status === 'OPEN' ? 'success' : 'info'" size="small" class="issue-tag">{{ row.status === 'OPEN' ? '打开' : '已关闭' }}</el-tag>
@@ -75,7 +75,7 @@ async function load() {
   loading.value = true
   try {
     issues.value = await api.get(`/repos/${repoId.value}/issues`, { params: { status: status.value } })
-  } finally { loading.value = false }
+  } catch { /* 拦截器已提示 */ } finally { loading.value = false }
 }
 
 async function create() {

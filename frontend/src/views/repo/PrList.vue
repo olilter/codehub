@@ -14,7 +14,7 @@
         <el-button type="primary" size="small">发起合并请求</el-button>
       </router-link>
     </div>
-    <el-table :data="prs" v-loading="loading" empty-text="暂无合并请求" class="row-link" @row-click="openRow">
+    <el-table v-loading="loading" :data="prs" empty-text="暂无合并请求" class="row-link" @row-click="openRow">
       <el-table-column label="标题" min-width="220">
         <template #default="{ row }">
           <el-tag :type="statusTag(row.status)" size="small" class="pr-tag">{{ statusLabel[row.status] }}</el-tag>
@@ -59,7 +59,7 @@ async function load() {
   loading.value = true
   try {
     prs.value = await api.get(`/repos/${repoId.value}/prs`, { params: { status: status.value } })
-  } finally { loading.value = false }
+  } catch { /* 拦截器已提示 */ } finally { loading.value = false }
 }
 
 onMounted(load)

@@ -1,9 +1,9 @@
 <template>
-  <div class="card state-card" v-if="repo && !canAdmin">
+  <div v-if="repo && !canAdmin" class="card state-card">
     <h3>无权限</h3>
     <p class="muted">仅仓库管理员及以上可修改设置。</p>
   </div>
-  <div class="card settings-card" v-else-if="repo">
+  <div v-else-if="repo" class="card settings-card">
     <h2 class="section-title settings-title">仓库设置</h2>
     <el-form label-width="100px">
       <el-form-item label="描述">
@@ -25,7 +25,7 @@
       </el-form-item>
     </el-form>
     <el-divider />
-    <div class="danger-zone" v-if="myRole === 'OWNER'">
+    <div v-if="myRole === 'OWNER'" class="danger-zone">
       <h3 class="card-title danger-title">危险操作</h3>
       <p class="muted">删除仓库后列表不再展示（磁盘数据归档保留，可联系管理员恢复）。仅拥有者可操作。</p>
       <el-button type="danger" @click="del">删除仓库</el-button>
@@ -73,13 +73,15 @@ async function del() {
 watch(repo, sync)
 onMounted(async () => {
   sync()
-  branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
+  try {
+    branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
+  } catch { /* 拦截器已提示 */ }
 })
 </script>
 
 <style scoped>
 .settings-card { max-width: 640px; }
 .settings-title { margin-bottom: 16px; }
-.danger-zone { border: 1px solid rgba(248, 81, 73, .35); border-radius: 8px; padding: 16px; }
+.danger-zone { border: 1px solid rgba(var(--danger-rgb), .35); border-radius: var(--radius-md); padding: 16px; }
 .danger-title { color: var(--danger-bright); margin-bottom: 8px; }
 </style>

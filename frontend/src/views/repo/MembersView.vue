@@ -5,7 +5,7 @@
       <div class="spacer"></div>
       <el-button v-if="canAdmin" type="primary" size="small" @click="dialog = true">添加成员</el-button>
     </div>
-    <el-table :data="members" v-loading="loading" empty-text="暂无成员">
+    <el-table v-loading="loading" :data="members" empty-text="暂无成员">
       <el-table-column label="用户" :min-width="isMobile ? 112 : 200">
         <template #default="{ row }">
           <span class="member-cell">
@@ -73,7 +73,7 @@ const roleLabel = { OWNER: '拥有者', ADMIN: '管理员', DEVELOPER: '开发�
 
 async function load() {
   loading.value = true
-  try { members.value = await api.get(`/repos/${repoId.value}/members`) } finally { loading.value = false }
+  try { members.value = await api.get(`/repos/${repoId.value}/members`) } catch { /* 拦截器已提示 */ } finally { loading.value = false }
 }
 
 async function add() {

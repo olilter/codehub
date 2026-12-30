@@ -13,7 +13,7 @@
 
     <groupId>com.codehub</groupId>
     <artifactId>codehub-backend</artifactId>
-    <version>2.2.1</version>
+    <version>2.3.0</version>
     <name>codehub-backend</name>
     <description>轻量级代码托管与代码评审平台后端</description>
 

@@ -19,7 +19,7 @@
           <template v-if="issue.assignee"> · 指派给 <b>{{ issue.assignee.nickname }}</b></template>
         </div>
         <p v-if="issue.content" class="pre-wrap">{{ issue.content }}</p>
-        <div class="flex issue-actions" v-if="canDevelop">
+        <div v-if="canDevelop" class="flex issue-actions">
           <el-select v-model="assigneeId" placeholder="指派给…" class="assignee-select" aria-label="指派给" clearable size="small">
             <el-option v-for="m in members" :key="m.id" :label="m.nickname" :value="m.id" />
           </el-select>

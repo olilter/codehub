@@ -1,6 +1,6 @@
 # CodeHub 项目指令（AGENTS.md）
 
-> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-29。
+> 本文件是项目的持久上下文，AI 助手开始工作前应先阅读。最后更新：2026-12-30。
 > 与用户交流使用中文。修改代码前先核对第五节"已踩过的坑"，避免重复犯错。
 
 ## 一、项目背景
@@ -8,7 +8,7 @@
 - **毕设题目**：基于 Spring Boot 与 JGit 的轻量级代码托管与代码评审平台设计与实现
 - **任务书原件**：`C:\Users\25234\Desktop\任务书-代码托管与代码评审平台.docx`（已提交，不可改范围）
 - **定位**：私有化部署的"小 GitHub"，**面向高校课程设计小组（3~5 人，都是 Git 新手，有老师角色需要看过程）**。核心卖点：JGit 集成、Git 语义 Web 化、Diff 可视化、PR 评审状态机、仓库级 RBAC（任务书明确"重点不在普通 CRUD"）。个人开发者不需要评审（用户实测确认），别试图服务个人
-- **人设区别（2026-12-26 讨论结论）**：GitHub/Gitea 是**工具**（假定你会 Git），CodeHub 是**教练**（教你 Git、陪你走完第一次评审）。新手指引/冲突可视化/星图/网页上传都服务这个人设——功能可抄，人设抄不走
+- **人设区别（2026-12-26 讨论结论）**：GitHub/Gitea 是**工具**（假定你会 Git），CodeHub 是**教练**（教你 Git、陪你走完第一次评审）。新手指引/冲突可视化/提交图谱/网页上传都服务这个人设——功能可抄，人设抄不走
 - **数据主权的准确说法（勿说错）**：❌ 不能说"代码不出域"——Git 分布式，任何 clone 者本地都有完整副本，任何平台都改不了。✅ 应说"**仓库托管、评审记录、权限与审计日志这些平台独有数据不经过第三方**"；AI 初审走本地 Ollama 时"代码片段不发送给第三方模型服务商"是可验证事实。私有化其他实在价值：内网可用、审计可控、无封禁涨价风险、零成本无限私有仓库
 - **不要自称"云端 Git 可视化平台"**：云端≠私有化（自相矛盾）；"Git 可视化"业界专指 GitKraken/Sourcetree 类桌面客户端，会被降级比较
 - **关键时间节点**：开题报告 2027-01-22 前；中期检查 2027-02-26 前（核心功能必须可演示）；论文初稿 2027-04-30；答辩 2027-05-14~27
@@ -74,7 +74,9 @@ npm run dev   # 静态检查：npm run lint
 
 | **健壮性修复批次**（2026-12-29，16 项审计问题全部修复，35 项接口/Git 实测 + 浏览器 UI 冒烟全过，已提交 ced2c18 并 push，标签 v2.1.0） | ① Issue 取消指派/重开 null 写入（lambdaUpdate 显式 set）② 通知 content 统一截断 500（评论 TEXT 不再拖垮整笔事务）③ **合并两阶段**：GitDiffService.planMerge（建提交对象不动引用）→ DB 写 MERGED → applyMerge（推进引用），失败事务回滚无脏状态；merge 前 isMergedInto 幂等检查，残留状态补记不造重复合并提交；合并通知 try/catch 不拖累主流程 ④ 统计总提交数/贡献者改全分支+标签完整遍历（TOPO+时间序），趋势仍 30 天窗口 ⑤ 公开仓库匿名浏览：RepoController detail/members 加 @Anonymous（Code/Stats/PR/Issue 读接口原本已有）⑥ Git 通道匿名可 clone 公开仓库（filter 放行→resolver 按 visibility 授 GUEST），推送仍须 DEVELOPER ⑦ **ReceivePack PreReceiveHook 保护默认分支**：禁删除、禁非快进强推（与网页端对等）⑧ 仓库删除=deleted 写自身 id（避同名唯一键冲突，repo.deleted 已改 BIGINT）+ 磁盘目录归档改名 `.deleted-{id}`，同名可重建 ⑨ PR/Issue 取号：RepoMapper.lockForNumber 行锁串行 + **事务 READ_COMMITTED**（RR 快照读会让行锁失效）+ DuplicateKey 重试兜底 ⑩ 行评版本锚定：pr_comment 加 side 列（OLD/NEW），DiffResult 加 headSha；DiffViewer 只渲染 commitSha=当前 diff 头的评论，删除行按 OLD+旧行号渲染；过期行评转讨论区带"历史版本"标签；PrDetail 各请求独立容错 ⑪ 关闭/重开按钮仅作者或 ADMIN+ 可见；删除仓库危险区仅 OWNER 可见 ⑫ 源分支被删的 PR：diff 回退发起时 sourceSha，页面不再一断全断 ⑬ >2MB 预览显式 getSize 检查返 400 友好提示；RepoLayout 加载失败显示错误卡片不再死转圈 ⑭ OpLogAspect 从 prId/issueId 反查 repoId，PR/Issue 操作入仓库日志；deleteComment 补 @OpLog ⑮ 教练真实停止：/api/coach/stop + 代际令牌（stop 立即释放会话，旧线程不影响新提问）；AI 初审 insert/submit 失败释放 running 标记（不再永久 409）⑯ **AuthInterceptor 身份泄漏修复**：实现 AsyncHandlerInterceptor，SSE 异步启动即清 UserContext + preHandle 开头兜底清（否则线程复用把上个用户身份带给匿名请求）。**数据库迁移已对运行库执行**：pr_comment.side、repo.deleted BIGINT |
 | **安全批+工程快赢**（2026-12-29，44 项实测全过含 35 项回归，已提交 ced2c18 并 push，标签 v2.1.0） | JWT 密钥/DB 口令移出仓库（secrets-local.yml，模板入库），JWT 72h→24h，密钥缺失启动即失败；stats 不再返回 recentLogs（匿名可见日志漏洞）；userInfo 剥离 email（/me 保留）；CORS 收紧 localhost:5173；登录/注册单 IP 限流 20 次/分（RateLimitFilter）；密码下限 8 位；注册错误不明示用户名存在；500 不回传内部消息；日志 debug→info；OpLog 参数脱敏截断；Git 通道统一"不存在或无权"防探测；建仓响应去 diskPath；安全响应头（后端 Filter+Vite dev headers 含 CSP，浏览器实测星图/统计/工作台零报错）；**设置页改默认分支同步裸仓库 HEAD+校验分支存在**；AI 初审 GET→POST；**Boot 3.2.5→3.2.12**（3.2 线最终补丁，全量回归无异常）；前后端版本统一 2.1.0；新增 README/CHANGELOG/LICENSE(MIT)/配置模板；AGENTS.md 校正（AI 已完成/12 表）。**用户待办：阿里控制台轮换旧 AI key** |
-| **87 项审计批次修复**（2026-12-29，v2.1.0 之后，未提交） | 高危：① 建仓改"先写库再建盘"（DB 插入失败不留孤儿目录，Git 初始化失败清目录并回滚）② 删仓库的磁盘归档改名移到**事务提交后**（回滚时路径不变）③ 改默认分支改"先更新库再同步 HEAD"（同步失败回滚）④ Git Basic 认证加**单 IP 失败限流**（5 分钟 20 次）且**错凭证直接 401 不再降级匿名**⑤ JGit 7.1.0→**7.1.1**（修 CVE-2025-4949）⑥ 全局异常补坏 JSON/缺参/类型不符/超长/方法不支持→400/405/413，不再落 500。中危：⑦ requests DTO 全面加 @Size（对齐列宽，超长 400 非 500）⑧ 注册先查后插改唯一键兜底（并发同名不 500）；登录用户不存在也跑一次 BCrypt 抹平时序⑨ 读接口权限探测统一（PR/Issue 无权限与不存在都返同一条 404，防编号枚举）⑩ PR merge 加 `FOR UPDATE` 行锁 + reopen 后重新加锁查重；同分支对查重移到锁后⑪ 通知写入统一 try/catch（通知失败不回滚评论/指派）⑫ 用户已注销时 userInfo 载荷空安全（新增 userInfoById 占位）；AuthInterceptor 每次校验用户存在（注销即失效）⑬ 统计不再吞 Git 异常（目录缺失报错非假装 0）、贡献者按邮箱去重、工作台排除已删仓库⑭ ToolRegistry AI diff 源分支删除回退 sourceSha；提交列表 off-by-one 修（多返回1条）⑮ normalizePath 改分段校验（拒绝空段/./.. 但放行 foo..bar）；disk_path 经 resolveRepoDir 校验不逃逸 repoRoot⑯ applyMerge 不再把 FORCED 当成功；网页提交上限对齐 multipart（5 文件×10MB≤55MB，max-request-size 50→55MB）⑰ OpLog CREATE_REPO 从返回值回填 repoId⑱ MCP 错误/GET/DELETE 补认证与不回传内部异常⑨ 教练/AI 评审加单用户限流 + 教练会话空闲定时清理⑳ 演示密钥模板去掉可用占位默认值。工程：Maven Wrapper（mvnw，aliyun 源）、AgentBootstrap 启动自动迁移旧库列（pr_comment.side/repo.deleted BIGINT）、存量库升级 SQL、GitHub Actions CI、后端首个单测（JwtUtil/路径校验/normalize 9 例全过）、前端 ESLint、CHANGELOG 补 v1.1.0 节、README 改 mvnw+127.0.0.1+MCP+seed-demo.sh 说明。**未做（需用户决策）**：Spring Boot 升 3.3/3.4（现锁 3.2.12 线）、HTTPS/反向代理、localStorage→httpOnly Cookie、仓库重命名 API、级联删除成员/PR（当前按数据主权归档保留）、完整 E2E 测试套件 |
+| **87 项审计批次修复**（2026-12-29，v2.2.0） | 高危：① 建仓改"先写库再建盘"（DB 插入失败不留孤儿目录，Git 初始化失败清目录并回滚）② 删仓库的磁盘归档改名移到**事务提交后**（回滚时路径不变）③ 改默认分支改"先更新库再同步 HEAD"（同步失败回滚）④ Git Basic 认证加**单 IP 失败限流**（5 分钟 20 次）且**错凭证直接 401 不再降级匿名**⑤ JGit 7.1.0→**7.1.1**（修 CVE-2025-4949）⑥ 全局异常补坏 JSON/缺参/类型不符/超长/方法不支持→400/405/413，不再落 500。中危：⑦ requests DTO 全面加 @Size（对齐列宽，超长 400 非 500）⑧ 注册先查后插改唯一键兜底（并发同名不 500）；登录用户不存在也跑一次 BCrypt 抹平时序⑨ 读接口权限探测统一（PR/Issue 无权限与不存在都返同一条 404，防编号枚举）⑩ PR merge 加 `FOR UPDATE` 行锁 + reopen 后重新加锁查重；同分支对查重移到锁后⑪ 通知写入统一 try/catch（通知失败不回滚评论/指派）⑫ 用户已注销时 userInfo 载荷空安全（新增 userInfoById 占位）；AuthInterceptor 每次校验用户存在（注销即失效）⑬ 统计不再吞 Git 异常（目录缺失报错非假装 0）、贡献者按邮箱去重、工作台排除已删仓库⑭ ToolRegistry AI diff 源分支删除回退 sourceSha；提交列表 off-by-one 修（多返回1条）⑮ normalizePath 改分段校验（拒绝空段/./.. 但放行 foo..bar）；disk_path 经 resolveRepoDir 校验不逃逸 repoRoot⑯ applyMerge 不再把 FORCED 当成功；网页提交上限对齐 multipart（5 文件×10MB≤55MB，max-request-size 50→55MB）⑰ OpLog CREATE_REPO 从返回值回填 repoId⑱ MCP 错误/GET/DELETE 补认证与不回传内部异常⑨ 教练/AI 评审加单用户限流 + 教练会话空闲定时清理⑳ 演示密钥模板去掉可用占位默认值。工程：Maven Wrapper（mvnw，aliyun 源）、AgentBootstrap 启动自动迁移旧库列（pr_comment.side/repo.deleted BIGINT）、存量库升级 SQL、GitHub Actions CI、后端首个单测（JwtUtil/路径校验/normalize 9 例全过）、前端 ESLint、CHANGELOG 补 v1.1.0 节、README 改 mvnw+127.0.0.1+MCP+seed-demo.sh 说明。**未做（需用户决策）**：Spring Boot 升 3.3/3.4（现锁 3.2.12 线）、HTTPS/反向代理、localStorage→httpOnly Cookie、仓库重命名 API、级联删除成员/PR（当前按数据主权归档保留）、完整 E2E 测试套件 |
+
+| **视觉重构 + 提交图谱画布**（2026-12-30，v2.3.0） | 配色从靛蓝/亮青整体迁移为「中性石墨黑 + 单一孔雀青/松石绿」：`style.css` 令牌全量替换（`--primary #2bb8a8`、`--primary-action #0c7c70`、`--bg #0a0b0d`、`--card #16171b`、`--border #24252b`、`--text #f2f3f5` 等），新增 `--*-rgb` 与 `--code-fg/--danger-soft/--diff-add-rgb` 令牌；卡片去掉径向渐变改纯面，按钮去掉外发光。工作台改编辑式双栏（报头 + `.repo-panel/.repo-row` 仓库索引 + 右侧 288px 概览/新手路径）；仓库标识改主题色 FolderGit2 徽记。**星图更名「提交图谱」**，分支页的图谱切换已移除，页签挪到「提交」旁；`CommitGraph.vue` 去掉星空/星云/流星/流光/恒星，**`starSky.js` 已删除**，改为静态线框 + 低饱和泳道 + 点阵画布，节点可自由拖动、连线实时重算贝塞尔、画布范围跟随可视区域、支持重置布局；全屏工作台改纯 `var(--bg)`。Guide/Coach/StatsView 等旧色硬编码全部令牌化；CodeView 改用 `highlight.js/lib/core` 按需注册 20 种语言，StatsView 改用 `echarts/core` 按需注册；CodeView 等多页补齐 `onMounted` 异步失败处理；提交图谱时间复用 `utils/format.js`。DESIGN.md 与 CHANGELOG 已同步。**旧的宇宙/星图视觉描述作废，以本条和第六节为准** |
 
 ## 五、已踩过的坑（重要）
 
@@ -91,15 +93,15 @@ npm run dev   # 静态检查：npm run lint
 11. **内置浏览器面板隐藏时**：`tab.screenshot` 报 NATIVE_BROWSER_VIEWPORT_UNAVAILABLE，需用户打开 Browser 面板；且隐藏状态下 `getComputedStyle` 采样 CSS 动画值不会变化（渲染暂停），**不是动画失效**，别误判为 bug 去改代码
 12. **后台任务默认 10 分钟超时**：`run_in_background` 启动前后端时不传 timeout 会在 10 分钟后被停掉 → 启动服务时显式传 `timeout: 7200000`
 13. **Element Plus 单选按钮原生 input 被样式层盖住**：ax.click 报 "Element is covered"，ax 点 StaticText 报 scrollIntoView 错 → 用 evaluateScript 触发 `label.querySelector('input').click()`
-14. **平台新建分支不会让星图长出新枝**：分支只是指向提交的指针，没有新 commit 就没有新节点，只会在对应恒星上多一个徽章——这是 Git 提交图的标准行为，向用户解释即可，不是 bug。用户要看到分叉需在新分支上 commit + push
+14. **平台新建分支不会让提交图谱长出新枝**：分支只是指向提交的指针，没有新 commit 就没有新节点，只会在对应节点上多一个徽章——这是 Git 提交图的标准行为，向用户解释即可，不是 bug。用户要看到分叉需在新分支上 commit + push
 15. **Vue `v-for="k in N"` 从 1 数到 N**（2026-12-25）：用数字迭代当下标索引数组时 k=N 越界 undefined，整个组件渲染崩溃且只在特定条件暴露 → 遍历数组一律 `v-for="(item, k) in arr"`，别用数字迭代当下标
-16. **宇宙主题扩展被整体否决**（2026-12-25）：星图提交树用户认可，但把星座/星空主题扩展到首页、统计、PR、成员、通知、Diff 后被用户严厉否决（"一坨狗屎"），要求全部回退。**常规页面保持 Linear/Vercel 式克制专业风格，不要擅自加主题化装饰**；可视化创新只在用户明确点头的独立视图里做
+16. **宇宙主题扩展被整体否决并已移除**（2026-12-25 否决扩展，2026-12-30 提交图谱也去星空化）：常规页面与提交图谱统一保持 Linear/Vercel 式克制专业风格，**不要加星空/星云/流星/流光/霓虹发光装饰**；可视化创新只在用户明确点头的独立视图里做
 17. **PowerShell 5 按 GBK 读无 BOM 的 UTF-8 `.ps1`**（2026-12-26 真踩到）：脚本里的中文字面量直接乱码（"网页上传测试"→"缃戦〉涓婁紶娴嬭瘯"），还会吃掉行尾反引号导致续行断裂、报 `-F 不是 cmdlet` → **写完 .ps1 必须转成带 BOM 的 UTF-8**：`[IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p,(New-Object Text.UTF8Encoding $false)), (New-Object Text.UTF8Encoding $true))`。这是第 9 条的延伸
 18. **lucide 内层 `<g>` 自带 stroke-width=2 会覆盖 iconCustomizer**（2026-12-26）：vite.config.js 里设的 1.75 不生效，需全局 CSS 把 svg 内元素压到 1.75（Logo 单独 2.2）
 19. **后端无 devtools，改 Java 必须重启**：pom 无 spring-boot-devtools，`mvn compile` 不会让运行中服务生效 → 停掉 8080 进程再后台重启（显式长 timeout）。另注意：`Result` 成功码是 **0** 不是 200；`/code/commits` 直返 `List<CommitInfo>` 不是分页对象——写测试断言别搞错
 20. **Read 工具可能返回过期文件快照**（2026-12-26 遇到）：读到的内容与磁盘不一致（曾读到已不存在的 PageResult 引用）→ 关键文件改动后用 Shell 读磁盘复核，别据过期内容下判断
 21. **删仓库/删目录属不可逆操作，会被安全策略拦截**（2026-12-26）：即使是自己建的测试仓库，"清理"理由也不构成授权 → 必须先让用户明确同意，**勿绕过或换手段达成同样结果**
-22. **pointerdown 立即 setPointerCapture 会吞掉子元素 click**（2026-12-26 星图工作台真踩到）：捕获后 mouseup/click 重定向到捕获容器，恒星/标签的 @click 永不触发（容器外的图例却正常，极具迷惑性）→ **超过拖动阈值（4px）再捕获**，pointerup 用 hasPointerCapture 守卫释放。此 bug 曾让分支页星图的点击跳转也失效，一并修好
+22. **pointerdown 立即 setPointerCapture 会吞掉子元素 click**（2026-12-26 提交图谱工作台真踩到）：捕获后 mouseup/click 重定向到捕获容器，节点/标签的 @click 永不触发（容器外的图例却正常，极具迷惑性）→ **超过拖动阈值（4px）再捕获**，pointerup 用 hasPointerCapture 守卫释放；提交图谱节点拖动也沿用此约定
 23. **watch(ref(数组)) 默认浅监听**（2026-12-26）：push/splice 原地改数组不触发回调，详情永不加载且无报错 → 监听选中数组这类原地 mutate 的 ref 必须 `{ deep: true }`
 24. **内置浏览器 a11y 快照偶发漏掉 el-dialog footer/输入框**（2026-12-26）：DOM 里可见但快照无 ref，且同名 textbox 带 label 名（如 textbox "标题"）而非 placeholder → 匹配 ref 时别只按 placeholder 正则；拿不到 ref 可用键盘焦点链（Tab 到按钮+Enter）兜底
 25. **git push 报 `RPC failed; HTTP 502` + `send-pack: unexpected disconnect`**（2026-12-26 真踩到）：读操作（ls-remote/fetch）正常、只有 push 挂，增大 http.postBuffer、强制 HTTP/1.1 均无效 → **`git push --no-thin origin main` 一次成功**（thin pack 协商被网关掐断）。遇到同样报错先试 --no-thin，别反复裸重试
@@ -115,11 +117,13 @@ npm run dev   # 静态检查：npm run lint
 
 ## 六、前端设计风格
 
-- 参考 **landing.love** 网站 SaaS 分类的 **Datacurve** 案例（Linear/Vercel 系开发者工具美学）
-- **暗色主题**：底 `#0b0e14`、卡片 `#131722`、边框 `#1f2633`、文字 `#e6edf3`；靛蓝→青渐变点缀（`#6366f1 → #22d3ee`）
-- Element Plus 官方 dark css-vars + `html.dark`；Diff 用 GitHub Dark 配色；代码高亮 github-dark；ECharts 暗色适配
-- 设计变量集中在 `frontend/src/style.css`；头像组件 `components/Avatar.vue`（用户名哈希着色）
-- **星图视图专属风格**（CommitGraph.vue 内 scoped）：深空底 `#05070f`+星云径向渐变+Canvas 星空/流星；连线配色第一泳道电光蓝 `#38bdf8`、第二泳道熔岩橙 `#fb923c`（参考用户提供的"能量涌动"蓝橙对比图）；恒星节点参考真实恒星照片（白热核+水平衍射芒+纤维星云壳）。**用户对视觉要求高，会直接给参考图，必须对照参考图逐项落实并截图确认**
+- 参考 **Linear / Vercel 系**开发者工具美学：克制、专业、近 Linear；动效收敛（颜色 150ms、位移/缩放 160–180ms、禁止 `transition: all`、`prefers-reduced-motion`、hover 指针门控），常规页面与提交图谱共用同一套设计系统
+- **暗色主题（2026-12-30 起）**：中性石墨黑画布 `#0a0b0d`、副底 `#111216`、卡片 `#16171b`、悬停面 `#1c1d22`、边框 `#24252b/#34363f`、主文字 `#f2f3f5`、次要 `#9ca1ac`；单一主题色孔雀青 `--primary #2bb8a8` / `--primary-bright #5eead4`，主按钮 `#0c7c70`（白字对比度 ≈5:1），品牌渐变 `#5eead4 → #21ae9f`；语义色 info `#79c0ff`、warning `#fbbf24`、success `#238636/#3fb950`、danger `#da3633/#f85149`
+- 半透明色统一用 `rgba(var(--primary-rgb), α)` 等 RGB 令牌；代码文字 `--code-fg #7ee787`、删除强调 `--danger-soft #ffa198`；Canvas 图表通过 `getComputedStyle` 读取 CSS 变量
+- 设计变量集中在 `frontend/src/style.css` + `DESIGN.md`；头像组件 `components/Avatar.vue`（用户名哈希着色）；提交图谱泳道色板内置于 CommitGraph.vue（主线孔雀青 + 低饱和辅助色）
+- Element Plus 官方 dark css-vars + `html.dark`；Diff 用 GitHub Dark 语义色；代码高亮 github-dark（`highlight.js/lib/core` 按需 20 种语言）；统计图用 `echarts/core` 按需注册 Line/Pie/Grid/Tooltip/Legend/Canvas
+- 工作台（Dashboard）为编辑式双栏布局：报头（日期 eyebrow + 38px 问候 + 主操作）→ 仓库索引列表（`.repo-panel/.repo-row`）→ 右侧 288px sticky 概览 + 新手路径；仓库使用主题色 FolderGit2 徽记
+- **提交图谱风格**（CommitGraph.vue）：静态线框图谱（无星空/星云/流星/流光/闪烁动画，`starSky.js` 已删除），`var(--bg-soft)` 画布 + 22px 淡点阵；节点可自由拖动（>4px 阈值才捕获指针），连线实时重算平滑贝塞尔，画布尺寸跟随可视区域（ResizeObserver），节点/标签/徽章边界收拢，图例提供“重置布局”
 
 ## 七、关键文件索引
 
@@ -133,9 +137,9 @@ npm run dev   # 静态检查：npm run lint
 - 前端 PR 详情：`frontend/src/views/repo/PrDetail.vue`
 - 新手指引页：`frontend/src/views/Guide.vue`（SVG 动画/状态机/术语表都在此单文件内）
 - 提交图谱接口：`backend/.../service/GitBrowseService.java` 的 `listGraph` + `CodeController` 的 `GET /code/graph`
-- 星图组件：`frontend/src/components/CommitGraph.vue`（泳道布局/恒星/光丝/拖动/详情条/交互模式/PR 连线全在此单文件内）；入口切换在 `frontend/src/views/repo/BranchesView.vue`
-- 星图工作台：`frontend/src/views/repo/GraphWorkbench.vue`（面板三态/节点操作/双星对比/全屏全在此单文件内）；路由 `/repo/:repoId/graph`，标签在 RepoLayout
-- 共用星空背景：`frontend/src/components/starSky.js`（startStarSky(canvas, container) 返回 stop；CommitGraph 卡片内与工作台全屏共用，勿再各自复制一份）
+- 提交图谱组件：`frontend/src/components/CommitGraph.vue`（泳道布局/节点拖动/贝塞尔连线/点阵画布/详情条/交互模式/PR 连线全在此单文件内）；无分支页切换，入口在 RepoLayout 页签「提交图谱」
+- 提交图谱工作台：`frontend/src/views/repo/GraphWorkbench.vue`（面板三态/节点操作/双星对比/全屏全在此单文件内）；路由 `/repo/:repoId/graph`，页签顺序为 代码/提交/提交图谱/分支标签/...
+- 无 starSky.js（2026-12-30 已删除）；不要把星空/星云/流光/霓虹装饰加回任何页面
 - 统一时间格式：`frontend/src/utils/format.js`（fmtTime/timeAgo，兼容 ISO 字符串与毫秒时间戳；列表与评论用 timeAgo+title，时间线用 fmtTime）
 - **网页文件提交**：`backend/.../service/GitFileService.java`（in-core 提交核心）+ `CodeController` 的 `POST /code/commit`；前端 `frontend/src/views/repo/CodeView.vue`（上传/拖拽/新建/编辑/删除/同步提示全在此单文件内）
 - 图标配置：`frontend/vite.config.js`（unplugin-icons + stroke-width 定制）
@@ -148,7 +152,7 @@ npm run dev   # 静态检查：npm run lint
 4. **答辩演示线**：建仓 → git push → 发 PR → 行级评论 → 审核 → 合并（冲突 PR 演示拒绝）
 5. 可选项（未做，勿擅自加）：WebSocket 实时通知、fork、代码搜索、SSH 协议
 6. 用户可能需要：运行视频录制、需求分析/系统设计/测试报告文档
-7. **代码状态（2026-12-29 更新）**：v2.1.0（健壮性+安全两批）已 commit `ced2c18` 并 push、打标签；**本 87 项审计批次修复尚未 commit**（工作区有大量改动，见第四节末行与 CHANGELOG Unreleased）。历史标签链：v1.0→902847d、v1.1.0→视觉升级、v1.2.0→6bae480、v2.0.0→AI/教练、v2.1.0→ced2c18。commit/push 仍需用户明确要求。2026-12-25 那批"宇宙世界观"扩展（PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱等）已全部回退，**勿重做**
+7. **代码状态（2026-12-30 更新）**：v2.3.0 已提交并打标签（视觉重构、提交图谱画布、按需引入、token 收敛与前端单测）。历史标签链：v1.0→902847d、v1.1.0→视觉升级、v1.2.0→6bae480、v2.0.0→AI/教练、v2.1.0→ced2c18、v2.2.0→e9e17c0、v2.2.1→c4d76ce。commit/push 仍需用户明确要求。2026-12-25 那批"宇宙世界观"扩展（PR 星轨/成员星座/统计深空化/首页星座化/通知流星/Diff 光谱等）已全部回退，**勿重做**
 8. **论文素材可加**：提交图谱的泳道分配算法 + RevWalk 多起点拓扑遍历，是"Git 语义 Web 化"的又一例证，可写进系统设计章节
 9. **用户反馈的交互直觉问题**：统计卡"看着能点但点不进去"已于 2026-12-26 通过去卡片化解决；PR/Issue/提交列表已于同日第一轮打磨改为整行可点（外观不变）；Diff 行号"假可点"已于第二轮修复（仅可评论行显示手型）
 10. **待用户授权清理**：测试仓库 `alice/ui-upload-scratch`（repoId=5，含网页提交实测数据）仍在仓库列表与磁盘 `data/repos/1/ui-upload-scratch.git`。删仓库不可逆，需用户明确授权（见第五节第 21 条）。用户 demo（id=1）master 已还原到测试前 `0a112e3`，其他分支（300 / feature/3 / feature/conflict / feature/hello）与 v1.0.0 标签均未受影响。**星图工作台实测在 alice/A（id=2）留下 additive 测试数据**：分支 `feature/graph-test`、提交 `1428d31`（graph-test.txt）、标签 `v0.1-test`、PR#1（id=7，星图工作台链路测试，**已关闭**；第二轮实测曾临时 reopen 验证后关回，时间线多两条留痕）——清理需用户授权
@@ -162,5 +166,5 @@ npm run dev   # 静态检查：npm run lint
 - Git 概念问题用类比+表格+图解释。学习进度：2026-12-24 亲手走完 clone→分支→commit→push；2026-12-25 理解"分支是指针""commit 与 push 区别""三区域模型"；2026-12-26 理解 tag 是钉死的指针、网页提交原理、分叉与合并、fast-forward 判据
 - 操作风格：平台代码改动用户常说"你来操作吧"，期望直接动手而非只给指引
 - 服务管理：用户会要求"全部启动"/"全部停止"，用后台任务启动前后端（显式传长 timeout），停止后确认端口释放
-- **视觉偏好（2026-12-25 明确）**：常规页面要朴实、克制、专业（GitHub/Linear 系），命名直白不抽象，图表不浮夸；宇宙星空主题只保留在用户认可的星图提交树里，**不要扩展到其他页面**；看着能点的元素必须真的能点
+- **视觉偏好（2026-12-25 明确，2026-12-30 更新）**：常规页面要朴实、克制、专业（GitHub/Linear 系），命名直白不抽象，图表不浮夸；**当前配色为中性石墨黑 + 孔雀青/松石绿主题，提交图谱也已去星空化改为画布式线框图谱**；不要恢复星空/星云/流光装饰，不要扩展到其他页面；看着能点的元素必须真的能点
 - 项目只保留 E:\IDEA\codehub 一份

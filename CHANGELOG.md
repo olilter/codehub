@@ -2,6 +2,30 @@
 
 本项目版本记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [2.3.0] - 2026-12-30
+
+### 设计
+- 配色重构为「中性石墨黑 + 单一孔雀青（松石绿）」：`style.css` 令牌整体替换（`--primary #2bb8a8`、`--primary-action #0c7c70`、`--bg #0a0b0d`、`--card #16171b` 等），新增 `--*-rgb` 半透明令牌与 `--code-fg/--danger-soft/--diff-add-rgb`；卡片改纯面去径向渐变，按钮去除扩散外发光
+- 工作台（Dashboard）重做为编辑式双栏布局：报头 + 仓库索引列表 + 右侧 288px 概览/新手路径侧栏；仓库标识由蓝色首字母头像改为主题色 FolderGit2 徽记
+- 提交图谱重构：去星空/星云/流星/流光/恒星，删除 `starSky.js`，改为静态线框 + 低饱和泳道 + 点阵画布；节点可自由拖动、连线实时重算平滑贝塞尔、画布范围跟随可视区域、支持重置布局
+- 信息架构调整：星图更名为「提交图谱」，入口从分支页移除并挪到「提交」页签旁；路由 `/repo/:id/graph` 保持不变
+- Guide / Coach / StatsView / CodeView / Login 等模块旧靛蓝/亮青硬编码清理为设计令牌与语义色；统一 `transition` 显式属性，补齐 `prefers-reduced-motion` 与 hover 指针门控
+- 设计契约同步：更新 `DESIGN.md`（配色、工作台、提交图谱画布、Logo 双渐变、可接受例外）与 `design.qa.yaml` 债务阈值说明；同步 `AGENTS.md`
+
+### 性能
+- 代码浏览改用 `highlight.js/lib/core` 按需注册 20 种常见语言（原全量约 190 种）：CodeView 分包 1.02MB → 126KB（gzip 36KB）
+- 统计看板改用 `echarts/core` 按需注册 Line/Pie/Grid/Tooltip/Legend/Canvas：StatsView 分包 1.04MB → 505KB（gzip 171KB）
+
+### 工程
+- 新增字号/圆角/间距 CSS 变量阶梯（`--text-*`、`--radius-*`、`--space-*`）并在全局样式、Dashboard、Guide、Coach、CommitGraph 等核心页面落地
+- ESLint 启用 `vue/attributes-order`、`vue/require-default-prop`、`vue/require-prop-types`、`vue/no-template-shadow` 并修复全部属性顺序告警
+- 新增前端单测（`node --test`，`utils/format.test.js` 5 例）并接入 CI 的 Test 步骤
+- 刷新 design-debt 与 design-md 审计报告（design-debt 发现数 916→791，px 魔法数 696→571；design-md 0 发现）
+
+### 修复
+- CodeView 及 Notification/Branches/CommitDetail/Members/PrList/IssueList/Dashboard/Commits/PrCreate/Settings/Logs 等页面异步加载补 try/catch，消除未捕获的 Promise 拒绝
+- 提交图谱时间格式化复用 `utils/format.js` 的 `timeAgo/fmtTime`，移除重复实现
+
 ## [2.2.1] - 2026-12-29
 
 ### 设计

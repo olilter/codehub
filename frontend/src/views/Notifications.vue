@@ -42,7 +42,9 @@ function tagType(t) {
 }
 
 async function load() {
-  list.value = await api.get('/notifications', { params: { unreadOnly: unreadOnly.value, limit: 100 } })
+  try {
+    list.value = await api.get('/notifications', { params: { unreadOnly: unreadOnly.value, limit: 100 } })
+  } catch { /* 错误提示由 api 拦截器统一处理 */ }
 }
 
 async function open(n) {

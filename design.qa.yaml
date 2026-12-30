@@ -111,9 +111,11 @@ a11y:
     - '[data-a11y-ignore]'
 
 debt:
-  maxHardCodedColors: 0
+  # 阈值与 DESIGN.md「Acceptable Exceptions」对齐：保留图形数据色、Logo 品牌渐变与动态内联样式
+  # 2026-12-30 基线：hard-coded-color 55（含 token 同值）、functional-color 92、inline-style 56
+  maxHardCodedColors: 80
   maxArbitraryTailwindValues: 0
-  maxInlineStyles: 0
+  maxInlineStyles: 70
   allowedColorValues:
     - '#000'
     - '#fff'

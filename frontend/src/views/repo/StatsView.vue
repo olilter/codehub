@@ -22,8 +22,13 @@
 
 <script setup>
 import { inject, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import * as echarts from 'echarts'
+import * as echarts from 'echarts/core'
+import { LineChart, PieChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
 import api from '../../api'
+
+echarts.use([LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
 const repoId = inject('repoId')
 const stats = ref(null)
@@ -48,38 +53,53 @@ async function reload() {
 async function load() {
   stats.value = await api.get(`/repos/${repoId.value}/stats`)
   await nextTick()
+  const root = getComputedStyle(document.documentElement)
+  const token = name => root.getPropertyValue(name).trim()
+  const primaryRgb = token('--primary-rgb')
   const axisStyle = {
-    axisLine: { lineStyle: { color: '#2c3547' } },
-    axisLabel: { color: '#8b949e' },
-    splitLine: { lineStyle: { color: '#1f2633' } }
+    axisLine: { lineStyle: { color: token('--border-bright') } },
+    axisLabel: { color: token('--muted') },
+    splitLine: { lineStyle: { color: token('--border') } }
   }
   const trend = trendChart = echarts.init(trendEl.value)
   trend.setOption({
-    textStyle: { color: '#8b949e' },
-    tooltip: { trigger: 'axis', backgroundColor: '#131722', borderColor: '#2c3547', textStyle: { color: '#e6edf3' } },
+    textStyle: { color: token('--muted') },
+    tooltip: { trigger: 'axis', backgroundColor: token('--card'), borderColor: token('--border-bright'), textStyle: { color: token('--text') } },
     grid: { left: 40, right: 20, top: 20, bottom: 30 },
     xAxis: { type: 'category', data: stats.value.commitTrend.map(d => d.date.slice(5)), ...axisStyle },
     yAxis: { type: 'value', minInterval: 1, ...axisStyle },
     series: [{
       type: 'line', smooth: true, symbol: 'circle', symbolSize: 5,
-      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-        { offset: 0, color: 'rgba(99,102,241,.35)' }, { offset: 1, color: 'rgba(99,102,241,0)' }
-      ]) },
+      areaStyle: { color: {
+        type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+        colorStops: [
+          { offset: 0, color: `rgba(${primaryRgb}, .28)` },
+          { offset: 1, color: `rgba(${primaryRgb}, 0)` }
+        ]
+      } },
       data: stats.value.commitTrend.map(d => d.count),
-      itemStyle: { color: '#818cf8' }, lineStyle: { color: '#6366f1', width: 2 }
+      itemStyle: { color: token('--primary-bright') }, lineStyle: { color: token('--primary'), width: 2 }
     }]
   })
+  const prColors = {
+    OPEN: token('--primary'),
+    REVIEWING: token('--warning'),
+    MERGED: token('--success-bright'),
+    REJECTED: token('--danger-bright'),
+    CLOSED: token('--muted')
+  }
   const pr = prChart = echarts.init(prEl.value)
   pr.setOption({
-    color: ['#4ade80', '#fbbf24', '#818cf8', '#f87171', '#6b7280'],
-    textStyle: { color: '#8b949e' },
-    tooltip: { trigger: 'item', backgroundColor: '#131722', borderColor: '#2c3547', textStyle: { color: '#e6edf3' } },
-    legend: { bottom: 0, textStyle: { color: '#8b949e' } },
+    textStyle: { color: token('--muted') },
+    tooltip: { trigger: 'item', backgroundColor: token('--card'), borderColor: token('--border-bright'), textStyle: { color: token('--text') } },
+    legend: { bottom: 0, textStyle: { color: token('--muted') } },
     series: [{
       type: 'pie', radius: ['40%', '68%'],
-      itemStyle: { borderColor: '#0b0e14', borderWidth: 2 },
-      data: Object.entries(stats.value.prStatus).map(([k, v]) => ({ name: prLabel[k], value: v })),
-      label: { formatter: '{b}: {c}', color: '#8b949e' }
+      itemStyle: { borderColor: token('--bg'), borderWidth: 2 },
+      data: Object.entries(stats.value.prStatus).map(([k, v]) => ({
+        name: prLabel[k], value: v, itemStyle: { color: prColors[k] || token('--muted') }
+      })),
+      label: { formatter: '{b}: {c}', color: token('--muted') }
     }]
   })
   window.addEventListener('resize', onResize)

@@ -1,15 +1,10 @@
 <template>
   <!-- 全屏时 Teleport 到 body：脱离 .page 子树，避免祖先 stacking context / containing block 影响 fixed 定位 -->
   <Teleport to="body" :disabled="!isFull">
-  <div class="gw" :class="{ full: isFull }" ref="gwRoot">
-    <div v-if="isFull" class="gw-space">
-      <div class="gw-nebula"></div>
-      <div class="gw-nebula gw-nebula-b"></div>
-      <canvas class="gw-sky" ref="skyCanvas"></canvas>
-    </div>
+  <div class="gw" :class="{ full: isFull }">
     <div class="gw-main">
       <div class="gw-bar">
-        <span class="muted" style="font-size:12.5px">单击恒星选中提交 · 选中两颗可对比或发起 PR · 合并始终走 PR 评审流程</span>
+        <span class="muted" style="font-size:12.5px">单击节点选中提交 · 拖动节点自由排布 · 选中两个可对比或发起 PR</span>
         <div class="spacer"></div>
         <el-button size="small" :icon="RefreshCw" :loading="refreshing" @click="refresh">刷新</el-button>
         <el-button size="small" :icon="isFull ? Minimize2 : Maximize2" @click="isFull = !isFull">
@@ -23,8 +18,8 @@
     <aside class="gw-panel card">
       <!-- 未选中：说明 + 活跃 PR -->
       <template v-if="!selected.length">
-        <h2 class="gw-title">星图工作台</h2>
-        <p class="muted gw-desc">星图是评审流程的可视化入口：单击恒星查看提交详情与变更文件，在节点上建分支/标签，选中两颗恒星对比差异或发起 PR。</p>
+        <h2 class="gw-title">提交图谱</h2>
+        <p class="muted gw-desc">提交图谱把提交、分支与评审关系画成一张可交互的图：单击节点查看提交详情与变更文件，在节点上建分支/标签，选中两个节点对比差异或发起 PR。</p>
         <div class="gw-sec">
           <div class="gw-sec-head">进行中的合并请求</div>
           <div v-if="!activePrs.length" class="muted" style="font-size:12.5px">暂无进行中的 PR</div>
@@ -39,8 +34,8 @@
             </el-tag>
           </div>
           <div class="gw-legend muted">
-            <span><i class="gw-dot" style="background:#6366f1"></i>开放连线</span>
-            <span><i class="gw-dot" style="background:#fbbf24"></i>评审中连线</span>
+            <span><i class="gw-dot" style="background:var(--primary)"></i>开放连线</span>
+            <span><i class="gw-dot" style="background:var(--warning)"></i>评审中连线</span>
           </div>
         </div>
       </template>
@@ -58,24 +53,24 @@
           <div class="muted" style="font-size:12px;margin-top:6px">
             {{ detailOf(selected[0]).info.authorName }} · {{ fmtTime(detailOf(selected[0]).info.time) }}
           </div>
-          <div class="gw-refs" v-if="headBranches(selected[0]).length || tagsAt(selected[0]).length">
+          <div v-if="headBranches(selected[0]).length || tagsAt(selected[0]).length" class="gw-refs">
             <el-tag v-for="b in headBranches(selected[0])" :key="b.name" size="small" effect="plain" class="mono">{{ b.name }}</el-tag>
             <el-tag v-for="t in tagsAt(selected[0])" :key="t.name" size="small" type="warning" effect="plain" class="mono">✦ {{ t.name }}</el-tag>
           </div>
-          <div class="gw-parents muted" v-if="detailOf(selected[0]).info.parentShas?.length">
+          <div v-if="detailOf(selected[0]).info.parentShas?.length" class="gw-parents muted">
             父提交
             <a v-for="p in detailOf(selected[0]).info.parentShas" :key="p" class="mono gw-link" @click="selectOnly(p)">{{ shortSha(p) }}</a>
           </div>
         </template>
         <div v-else v-loading="true" style="min-height:60px"></div>
 
-        <div class="gw-sec" v-if="detailOf(selected[0])?.diff">
+        <div v-if="detailOf(selected[0])?.diff" class="gw-sec">
           <div class="gw-sec-head">
             变更文件
             <span class="muted" style="font-weight:400">
               {{ detailOf(selected[0]).diff.fileCount }} 个
-              <span style="color:#3fb950">+{{ detailOf(selected[0]).diff.additions }}</span>
-              <span style="color:#f85149">-{{ detailOf(selected[0]).diff.deletions }}</span>
+              <span style="color:var(--success-bright)">+{{ detailOf(selected[0]).diff.additions }}</span>
+              <span style="color:var(--danger-bright)">-{{ detailOf(selected[0]).diff.deletions }}</span>
             </span>
           </div>
           <div v-for="f in detailOf(selected[0]).diff.files" :key="f.newPath || f.oldPath"
@@ -95,13 +90,13 @@
             <el-button v-if="headBranches(selected[0]).length" size="small" type="primary" :icon="GitPullRequest" @click="prFromSingle(selected[0])">发起 PR</el-button>
           </template>
         </div>
-        <div class="muted gw-tip">再单击一颗恒星，可与该提交对比差异</div>
+        <div class="muted gw-tip">再单击一个节点，可与该提交对比差异</div>
       </template>
 
       <!-- 双选：对比 + 双向发起 PR -->
       <template v-else>
         <div class="flex gw-panel-head">
-          <span style="font-weight:600">对比两颗恒星</span>
+          <span style="font-weight:600">对比两个提交</span>
           <div class="spacer"></div>
           <el-button size="small" text :icon="X" title="清空选择" @click="selected = []" />
         </div>
@@ -113,7 +108,7 @@
             <el-button size="small" text :icon="X" title="取消选中" @click="toggle(sha)" />
           </div>
           <div class="gw-msg-sm">{{ detailOf(sha)?.info?.shortMessage || '加载中…' }}</div>
-          <div class="gw-refs" v-if="headBranches(sha).length">
+          <div v-if="headBranches(sha).length" class="gw-refs">
             <el-tag v-for="b in headBranches(sha)" :key="b.name" size="small" effect="plain" class="mono">{{ b.name }}</el-tag>
           </div>
         </div>
@@ -123,7 +118,7 @@
             <el-button v-for="opt in prOptions" :key="opt.label" size="small" :icon="GitPullRequest" @click="goPrCreate(opt)">{{ opt.label }}</el-button>
           </template>
         </div>
-        <div class="muted gw-tip" v-if="canDevelop && !prOptions.length">两颗恒星都不是分支头，无法直接发起 PR，可先在节点上建分支。</div>
+        <div v-if="canDevelop && !prOptions.length" class="muted gw-tip">两个节点都不是分支头，无法直接发起 PR，可先在节点上建分支。</div>
         <div class="muted gw-tip">差异方向：先选（base）→ 后选（head）</div>
       </template>
     </aside>
@@ -153,7 +148,7 @@
 </template>
 
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import RefreshCw from '~icons/lucide/refresh-cw'
@@ -168,7 +163,6 @@ import GitPullRequest from '~icons/lucide/git-pull-request'
 import api from '../../api'
 import CommitGraph from '../../components/CommitGraph.vue'
 import DiffViewer from '../../components/DiffViewer.vue'
-import { startStarSky } from '../../components/starSky'
 
 const repoId = inject('repoId')
 const repo = inject('repo')
@@ -188,7 +182,7 @@ const changeLabel = { ADD: '新增', MODIFY: '修改', DELETE: '删除', RENAME:
 function changeTag(t) { return { ADD: 'success', DELETE: 'danger', MODIFY: 'warning', RENAME: 'info' }[t] || 'info' }
 function shortSha(s) { return (s || '').slice(0, 7) }
 function fmtTime(t) { return t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '' }
-function prColor(s) { return s === 'REVIEWING' ? '#fbbf24' : '#6366f1' }
+function prColor(s) { return s === 'REVIEWING' ? 'var(--warning)' : 'var(--primary)' }
 function detailOf(sha) { return details[sha] }
 function headBranches(sha) { return branches.value.filter(b => b.sha === sha) }
 function tagsAt(sha) { return tags.value.filter(t => t.sha === sha) }
@@ -264,17 +258,8 @@ async function refresh() {
 }
 
 function onKey(e) { if (e.key === 'Escape' && isFull.value) isFull.value = false }
-const gwRoot = ref(null)
-const skyCanvas = ref(null)
-let stopSky = null
-watch(isFull, async v => {
+watch(isFull, v => {
   document.body.style.overflow = v ? 'hidden' : ''
-  stopSky?.()
-  stopSky = null
-  if (v) {
-    await nextTick()
-    stopSky = startStarSky(skyCanvas.value, gwRoot.value, { drift: true, lively: true })
-  }
 })
 
 function browseCode(sha) { router.push(`/repo/${repoId.value}/code?ref=${sha}`) }
@@ -358,7 +343,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   document.body.style.overflow = ''
-  stopSky?.()
 })
 </script>
 
@@ -375,10 +359,10 @@ onBeforeUnmount(() => {
 .gw-desc { font-size: 12.5px; line-height: 1.7; margin: 0 0 4px; }
 .gw-sec { margin-top: 14px; }
 .gw-sec-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; margin-bottom: 8px; }
-.gw-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+.gw-dot { width: 8px; height: 8px; border-radius: var(--radius-full); flex-shrink: 0; display: inline-block; }
 .gw-pr {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md);
   margin-bottom: 6px; cursor: pointer;
 }
 .gw-pr:hover { border-color: var(--primary); }
@@ -386,76 +370,45 @@ onBeforeUnmount(() => {
 .gw-legend { display: flex; gap: 14px; font-size: 11.5px; margin-top: 8px; }
 .gw-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .gw-panel-head { margin-bottom: 10px; }
-.gw-sha { color: #22d3ee; font-size: 13px; }
+.gw-sha { color: var(--primary-bright); font-size: 13px; }
 .gw-msg { font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .gw-msg-sm { font-size: 12px; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw-refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .gw-parents { font-size: 12px; margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .gw-link { color: var(--primary-bright); cursor: pointer; }
-.gw-file { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+.gw-file { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; }
 .gw-file:hover { background: var(--bg-soft); }
 .gw-file-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw-file-num { flex-shrink: 0; font-size: 11px; }
-.gw-file-num .add { color: #3fb950; font-style: normal; }
-.gw-file-num .del { color: #f85149; font-style: normal; }
+.gw-file-num .add { color: var(--success-bright); font-style: normal; }
+.gw-file-num .del { color: var(--danger-bright); font-style: normal; }
 .gw-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .gw-actions .el-button { margin-left: 0; }
 .gw-tip { font-size: 11.5px; margin-top: 10px; line-height: 1.6; }
-.gw-sel-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.gw-sel-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px; margin-bottom: 8px; }
 .gw-order {
-  width: 18px; height: 18px; border-radius: 50%;
-  background: rgba(34, 211, 238, .15); border: 1px solid #22d3ee; color: #22d3ee;
+  width: 18px; height: 18px; border-radius: var(--radius-full);
+  background: rgba(var(--primary-rgb), .15); border: 1px solid var(--primary-bright); color: var(--primary-bright);
   font-size: 11px; display: inline-flex; align-items: center; justify-content: center; margin-right: 6px;
 }
 
 /* 全屏模式：z-index 高于 topbar(100)、低于 Element Plus 弹层(2000+)，保证弹窗/消息在全屏之上 */
 .gw.full {
   position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1500;
-  background: #05070f; padding: 16px; overflow: hidden; align-items: stretch;
+  background: var(--bg); padding: 16px; overflow: hidden; align-items: stretch;
 }
-/* 全屏动态深空背景：星云缓慢漂移 + 共用星空画布铺满整屏 */
-.gw-space { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-.gw-sky { position: absolute; inset: 0; width: 100%; height: 100%; }
-.gw-nebula {
-  position: absolute; inset: -14%;
-  background:
-    radial-gradient(ellipse 60% 45% at 18% 10%, rgba(99, 102, 241, .20), transparent 60%),
-    radial-gradient(ellipse 50% 40% at 86% 28%, rgba(34, 211, 238, .12), transparent 60%),
-    radial-gradient(ellipse 55% 50% at 60% 92%, rgba(168, 85, 247, .13), transparent 65%),
-    radial-gradient(ellipse 40% 35% at 32% 58%, rgba(244, 114, 182, .07), transparent 60%);
-}
-/* 第二层星云反向漂移，与第一层错速形成纵深 */
-.gw-nebula-b {
-  background:
-    radial-gradient(ellipse 45% 38% at 70% 72%, rgba(56, 189, 248, .10), transparent 62%),
-    radial-gradient(ellipse 50% 42% at 25% 32%, rgba(129, 140, 248, .12), transparent 60%),
-    radial-gradient(ellipse 35% 30% at 55% 12%, rgba(244, 114, 182, .06), transparent 60%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .gw-nebula { animation: gwneb 46s ease-in-out infinite alternate; }
-  .gw-nebula-b { animation: gwneb 61s ease-in-out infinite alternate-reverse; }
-}
-@keyframes gwneb {
-  from { transform: translate3d(-3.5%, -2.5%, 0) scale(1.02); }
-  to { transform: translate3d(3.5%, 2.5%, 0) scale(1.14); }
-}
-/* 内容浮在深空背景之上；星图画布撑满剩余高度并居中 */
+/* 全屏时图谱画布撑满剩余高度并居中 */
 .gw.full .gw-main, .gw.full .gw-panel { position: relative; z-index: 1; }
 .gw.full .gw-main { display: flex; flex-direction: column; min-height: 0; }
 .gw.full .gw-bar { flex: none; }
 .gw.full :deep(.cg-shell) {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
-  margin-bottom: 0; background: transparent; box-shadow: none;
-  border-color: rgba(28, 36, 54, .55);
+  margin-bottom: 0;
 }
-.gw.full :deep(.cg-nebula), .gw.full :deep(.cg-sky) { display: none; }
 .gw.full :deep(.cg-scroll) { flex: 1; min-height: 0; max-height: none; display: flex; }
 .gw.full :deep(.cg-body) { margin: auto; }
-.gw.full :deep(.cg-legend), .gw.full :deep(.cg-detail) { background: rgba(7, 10, 20, .42); }
-/* 面板玻璃质感，透出深空背景 */
 .gw.full .gw-panel {
   position: relative; top: 0; max-height: none; height: 100%;
-  background: rgba(19, 23, 34, .68); backdrop-filter: blur(10px);
-  border-color: rgba(31, 38, 51, .8);
+  background: var(--card); border-color: var(--border);
 }
 </style>

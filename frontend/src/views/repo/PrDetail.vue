@@ -26,7 +26,7 @@
           <template v-else>存在合并冲突：{{ preview.conflicts.join(', ') }}，请先在本地解决冲突后推送</template>
         </el-alert>
 
-        <div class="flex pr-actions" v-if="active">
+        <div v-if="active" class="flex pr-actions">
           <template v-if="canDevelop">
             <el-button v-if="!isAuthor" type="success" @click="reviewDialog('APPROVED')">审核通过</el-button>
             <el-button v-if="!isAuthor" type="danger" @click="reviewDialog('REJECTED')">拒绝</el-button>
@@ -36,7 +36,7 @@
           </template>
           <span v-if="!canMerge && canDevelop" class="muted">需最新审核结论为"通过"后才能合并</span>
         </div>
-        <div class="flex pr-actions" v-else-if="(isAuthor || canAdmin) && (pr.status === 'CLOSED' || pr.status === 'REJECTED')">
+        <div v-else-if="(isAuthor || canAdmin) && (pr.status === 'CLOSED' || pr.status === 'REJECTED')" class="flex pr-actions">
           <el-button @click="doReopen">重新打开</el-button>
         </div>
         <div v-if="pr.mergeSha" class="muted mt-8">
@@ -46,14 +46,14 @@
         </div>
       </div>
 
-      <div class="card ai-panel" v-if="aiVisible">
+      <div v-if="aiVisible" class="card ai-panel">
         <div class="flex">
           <el-tag type="primary" effect="dark" size="small">AI 初审</el-tag>
           <span class="muted">{{ aiRunning ? 'AI 助教正在评审…' : (aiError ? '评审失败：' + aiError : '评审过程') }}</span>
           <div class="spacer"></div>
           <el-button v-if="!aiRunning" size="small" text @click="aiVisible = false">收起</el-button>
         </div>
-        <div class="ai-steps" v-if="aiSteps.length">
+        <div v-if="aiSteps.length" class="ai-steps">
           <div v-for="(s, i) in aiSteps" :key="i" class="ai-step">
             <el-tag size="small" effect="plain" class="mono">{{ s.name }}</el-tag>
             <span class="muted">{{ s.type === 'tool_call' ? '调用工具' : '工具返回' }}</span>
@@ -111,11 +111,11 @@
         </el-tab-pane>
 
         <el-tab-pane :label="`文件变更 (${diff?.fileCount ?? 0})`" name="diff">
-          <div class="card" v-if="diff">
+          <div v-if="diff" class="card">
             <DiffViewer :diff="diff" :comments="comments" :can-comment="canDevelop && active"
                         :commit-sha="diff.headSha" @comment="postLineComment" />
           </div>
-          <div class="card" v-else>
+          <div v-else class="card">
             <el-empty description="差异加载失败（源分支可能已被删除）" :image-size="60" />
           </div>
         </el-tab-pane>
@@ -335,6 +335,6 @@ onBeforeUnmount(() => { if (aiAbort) aiAbort.abort() })
 .ai-text {
   margin: 10px 0 0; padding: 10px 12px; white-space: pre-wrap; word-break: break-word;
   font-family: inherit; font-size: 13px; line-height: 1.7;
-  background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); border-radius: var(--radius-sm);
 }
 </style>

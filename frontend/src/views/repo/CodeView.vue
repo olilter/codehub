@@ -43,7 +43,7 @@
 
       <input ref="fileInput" type="file" multiple class="hidden-file-input" aria-hidden="true" tabindex="-1" @change="onFilesPicked" />
 
-      <el-table v-if="!file" :data="entries" v-loading="loading" empty-text="空仓库或空目录" @row-click="onRow">
+      <el-table v-if="!file" v-loading="loading" :data="entries" empty-text="空仓库或空目录" @row-click="onRow">
         <el-table-column label="名称" min-width="200">
           <template #default="{ row }">
             <span class="entry-name">
@@ -99,7 +99,7 @@
       <el-input v-model="editContent" type="textarea" :rows="12" placeholder="文件内容"
                 class="mono-input" style="margin-top:10px" />
       <el-input v-model="commitMsg" placeholder="提交说明" maxlength="200" style="margin-top:10px" />
-      <div class="muted" style="margin-top:8px">保存即一次提交（commit），可在提交历史与星图中看到这次改动。</div>
+      <div class="muted" style="margin-top:8px">保存即一次提交（commit），可在提交历史与提交图谱中看到这次改动。</div>
       <template #footer>
         <el-button @click="editOpen = false">取消</el-button>
         <el-button type="primary" :loading="committing" @click="submitEdit">提交</el-button>
@@ -120,9 +120,56 @@ import Pencil from '~icons/lucide/pencil'
 import Trash from '~icons/lucide/trash'
 import Copy from '~icons/lucide/copy'
 import X from '~icons/lucide/x'
-import hljs from 'highlight.js'
+import hljs from 'highlight.js/lib/core'
+import javascript from 'highlight.js/lib/languages/javascript'
+import typescript from 'highlight.js/lib/languages/typescript'
+import json from 'highlight.js/lib/languages/json'
+import xml from 'highlight.js/lib/languages/xml'
+import css from 'highlight.js/lib/languages/css'
+import scss from 'highlight.js/lib/languages/scss'
+import bash from 'highlight.js/lib/languages/bash'
+import shell from 'highlight.js/lib/languages/shell'
+import python from 'highlight.js/lib/languages/python'
+import java from 'highlight.js/lib/languages/java'
+import sql from 'highlight.js/lib/languages/sql'
+import markdown from 'highlight.js/lib/languages/markdown'
+import yaml from 'highlight.js/lib/languages/yaml'
+import properties from 'highlight.js/lib/languages/properties'
+import diff from 'highlight.js/lib/languages/diff'
+import dockerfile from 'highlight.js/lib/languages/dockerfile'
+import c from 'highlight.js/lib/languages/c'
+import cpp from 'highlight.js/lib/languages/cpp'
+import go from 'highlight.js/lib/languages/go'
+import rust from 'highlight.js/lib/languages/rust'
 import 'highlight.js/styles/github-dark.css'
 import api from '../../api'
+
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('css', css)
+hljs.registerLanguage('scss', scss)
+hljs.registerLanguage('bash', bash)
+hljs.registerLanguage('shell', shell)
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('java', java)
+hljs.registerLanguage('sql', sql)
+hljs.registerLanguage('markdown', markdown)
+hljs.registerLanguage('yaml', yaml)
+hljs.registerLanguage('properties', properties)
+hljs.registerLanguage('diff', diff)
+hljs.registerLanguage('dockerfile', dockerfile)
+hljs.registerLanguage('c', c)
+hljs.registerLanguage('cpp', cpp)
+hljs.registerLanguage('go', go)
+hljs.registerLanguage('rust', rust)
+
+const EXT_LANG = {
+  vue: 'xml', jsx: 'javascript', tsx: 'typescript', mjs: 'javascript', cjs: 'javascript',
+  html: 'xml', htm: 'xml', svg: 'xml', yml: 'yaml', md: 'markdown',
+  sh: 'bash', zsh: 'bash', h: 'c', hpp: 'cpp', cc: 'cpp', cxx: 'cpp', jsonc: 'json'
+}
 
 const repo = inject('repo')
 const repoId = inject('repoId')
@@ -153,9 +200,10 @@ const pathSegs = computed(() => path.value ? path.value.split('/') : [])
 const canWrite = computed(() => canDevelop.value && branches.value.some(b => b.name === curRef.value))
 const highlighted = computed(() => {
   if (!file.value || file.value.binary) return ''
-  const ext = file.value.path.split('.').pop()
+  const rawExt = file.value.path.split('.').pop()?.toLowerCase()
+  const lang = EXT_LANG[rawExt] || rawExt
   try {
-    if (hljs.getLanguage(ext)) return hljs.highlight(file.value.content, { language: ext }).value
+    if (lang && hljs.getLanguage(lang)) return hljs.highlight(file.value.content, { language: lang }).value
     return hljs.highlightAuto(file.value.content).value
   } catch { return escapeHtml(file.value.content) }
 })
@@ -174,7 +222,7 @@ async function loadTree() {
   loading.value = true
   try {
     entries.value = await api.get(`/repos/${repoId.value}/code/tree`, { params: { ref: curRef.value, path: path.value } })
-  } finally { loading.value = false }
+  } catch { entries.value = [] } finally { loading.value = false }
 }
 
 async function onRow(row) {
@@ -313,13 +361,15 @@ onMounted(async () => {
   // 支持 ?ref=分支/标签/提交sha 定位版本，?file=路径 直接打开文件
   if (route.query.ref) curRef.value = String(route.query.ref)
   if (route.query.path) path.value = String(route.query.path)
-  await loadRefs()
-  loadTree()
-  if (route.query.file) {
-    try {
-      file.value = await api.get(`/repos/${repoId.value}/code/blob`, { params: { ref: curRef.value, path: String(route.query.file) } })
-    } catch { /* 该版本下文件不存在 */ }
-  }
+  try {
+    await loadRefs()
+    loadTree()
+    if (route.query.file) {
+      try {
+        file.value = await api.get(`/repos/${repoId.value}/code/blob`, { params: { ref: curRef.value, path: String(route.query.file) } })
+      } catch { /* 该版本下文件不存在 */ }
+    }
+  } catch { /* 错误提示由 api 拦截器统一处理 */ }
 })
 </script>
 
@@ -332,14 +382,14 @@ onMounted(async () => {
 .entry-name .el-icon { vertical-align: -2px; }
 .file-bar { margin-bottom: 8px; flex-wrap: wrap; }
 .drop-hint {
-  border: 1px dashed var(--primary-bright); border-radius: 8px;
+  border: 1px dashed var(--primary-bright); border-radius: var(--radius-md);
   padding: 14px; margin-bottom: 12px; text-align: center;
-  color: var(--primary-bright); background: rgba(99, 102, 241, .08);
+  color: var(--primary-bright); background: rgba(var(--primary-rgb), .08);
 }
 .commit-hint {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 7px 12px; margin-bottom: 12px;
-  border: 1px solid var(--border); border-radius: 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--bg-soft); color: var(--muted); font-size: 12.5px;
 }
 .commit-hint code { color: var(--text); }

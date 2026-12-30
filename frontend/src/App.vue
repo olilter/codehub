@@ -78,29 +78,29 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.topbar { background: rgba(11, 14, 20, .88); backdrop-filter: blur(12px); color: #fff; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid #1f2633; }
+.topbar { background: rgba(10, 11, 13, .88); backdrop-filter: blur(12px); color: var(--text); position: sticky; top: 0; z-index: 100; border-bottom: 1px solid var(--border); }
 .topbar-inner { max-width: 1140px; margin: 0 auto; padding: 9px 16px; display: flex; align-items: center; gap: 14px; }
-.logo { color: #fff; font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.logo:hover { color: #fff; }
+.logo { color: var(--text); font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.logo:hover { color: var(--text); }
 .logo-mark {
-  width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center;
   color: #fff;
   background:
-    radial-gradient(120% 90% at 85% 115%, rgba(34, 211, 238, .5), transparent 55%),
-    linear-gradient(145deg, #828af8 0%, #6366f1 45%, #4640c9 100%);
+    radial-gradient(120% 90% at 85% 115%, rgba(153, 246, 228, .5), transparent 55%),
+    linear-gradient(145deg, #7ff0e0 0%, #2bb8a8 45%, #0f7d72 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(0, 0, 0, .28),
-    0 0 0 1px rgba(255, 255, 255, .07), 0 2px 8px rgba(79, 70, 229, .45);
+    0 0 0 1px rgba(255, 255, 255, .07), 0 2px 8px rgba(13, 129, 117, .45);
 }
 .logo-mark :deep(svg) { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
 .logo-mark :deep(svg [stroke-width]) { stroke-width: 2.2; }
-.slogan { color: #8b949e; font-size: 12px; }
-.notif-link { color: #8b949e; display: flex; align-items: center; padding: 4px; }
-.notif-link:hover { color: #fff; }
-.guide-link { color: #8b949e; display: flex; align-items: center; gap: 5px; font-size: 13px; padding: 4px 8px; border-radius: 8px; white-space: nowrap; }
-.guide-link:hover { color: #a5b4fc; background: rgba(99, 102, 241, .12); }
-.user-chip { color: #fff; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: 8px; white-space: nowrap; }
-.user-chip:hover { background: rgba(255, 255, 255, .08); }
+.slogan { color: var(--muted); font-size: 12px; }
+.notif-link { color: var(--muted); display: flex; align-items: center; padding: 4px; }
+.notif-link:hover { color: var(--text); }
+.guide-link { color: var(--muted); display: flex; align-items: center; gap: 5px; font-size: 13px; padding: 4px 8px; border-radius: var(--radius-md); white-space: nowrap; }
+.guide-link:hover { color: var(--primary-bright); background: rgba(var(--primary-rgb), .14); }
+.user-chip { color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border-radius: var(--radius-md); white-space: nowrap; }
+.user-chip:hover { background: rgba(255, 255, 255, .07); }
 .user-name { font-size: 13px; }
 /* 窄屏收起次要文字，只保留图标与主操作，避免顶栏撑出横向滚动 */
 @media (max-width: 720px) {

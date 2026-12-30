@@ -81,8 +81,10 @@ async function create() {
 
 watch(() => [form.sourceBranch, form.targetBranch], loadPreview)
 onMounted(async () => {
-  branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
-  // 支持从星图工作台等入口带 query 预填分支
+  try {
+    branches.value = await api.get(`/repos/${repoId.value}/code/branches`)
+  } catch { /* 拦截器已提示 */ }
+  // 支持从提交图谱等入口带 query 预填分支
   form.targetBranch = String(route.query.target || repo.value?.defaultBranch || 'master')
   if (route.query.source) form.sourceBranch = String(route.query.source)
 })
